@@ -1,0 +1,3 @@
+CREATE TABLE account_personal (account_id TEXT NOT NULL REFERENCES accounts(id), drama_id TEXT NOT NULL, liked INTEGER NOT NULL DEFAULT 0 CHECK(liked IN (0,1)), vault_rank INTEGER, note TEXT NOT NULL DEFAULT '', PRIMARY KEY(account_id,drama_id));
+CREATE TRIGGER dislike_clears_like AFTER INSERT ON account_dislikes BEGIN UPDATE account_personal SET liked=0 WHERE account_id=NEW.account_id AND drama_id=NEW.drama_id; END;
+CREATE TRIGGER personal_like_guard BEFORE UPDATE OF liked ON account_personal WHEN NEW.liked=1 AND EXISTS(SELECT 1 FROM account_dislikes WHERE account_id=NEW.account_id AND drama_id=NEW.drama_id) BEGIN SELECT RAISE(ABORT,'disliked'); END;

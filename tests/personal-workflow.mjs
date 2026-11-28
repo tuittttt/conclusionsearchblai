@@ -1,0 +1,36 @@
+import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import vm from 'node:vm';import assert from 'node:assert/strict';import {spawnSync}from'node:child_process';
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'drama-watchlist-test-')),dbFile=path.join(tmp,'db.sqlite');
+const python=`import json,sqlite3,sys
+p=json.load(open(sys.argv[1]))
+c=sqlite3.connect(p['file']);c.row_factory=sqlite3.Row
+if 'schema' in p:
+ c.executescript(p['schema']);c.commit();print('{}')
+else:
+ out=[]
+ with c:
+  for s in p['statements']:
+   cur=c.execute(s['sql'],s.get('args',[]));rows=[dict(r) for r in cur.fetchall()] if cur.description else []
+   out.append({'results':rows})
+ print(json.dumps(out))`;
+function sql(payload){const payloadFile=path.join(tmp,'query.json');fs.writeFileSync(payloadFile,JSON.stringify({file:dbFile,...payload}));const r=spawnSync('python',['-c',python,payloadFile],{stdio:['ignore','pipe','pipe'],encoding:'utf8',timeout:10000});if(r.status!==0)throw Error(r.stderr);return JSON.parse(r.stdout);}
+sql({schema:fs.readdirSync('drizzle').filter(p=>p.endsWith('.sql')).sort().map(p=>fs.readFileSync('drizzle/'+p,'utf8').replaceAll('--> statement-breakpoint','')).join('\n')});
+class Statement{constructor(sqlText,args=[]){this.sql=sqlText;this.args=args;}bind(...args){return new Statement(this.sql,args)}async all(){return sql({statements:[this]})[0]}async first(){return (await this.all()).results[0]||null}async run(){return this.all()}}
+const env={DB:{prepare:s=>new Statement(s),batch:async statements=>sql({statements})}};
+const src=fs.readFileSync('dist/server/index.js','utf8');const workerFile=path.join(tmp,'worker.mjs');fs.writeFileSync(workerFile,src);const {default:worker}=await import(workerFile);
+const base='https://drama-cross-search.eagertangerine4.chatgpt.site';
+const browser=()=>({cookie:''});
+async function call(who,url,body){const headers={origin:base};if(who.cookie)headers.cookie=who.cookie;if(body)headers['content-type']='application/json';const r=await worker.fetch(new Request(base+url,{method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined}),env);const set=r.headers.get('set-cookie');if(set)who.cookie=set.split(';')[0];return {status:r.status,body:await r.json()};}
+try{
+ const a=browser(),b=browser(),other=browser(),creds={username:'PersonalUser',password:'personal-password'};await call(a,'/api/account/register',creds);await call(b,'/api/account/login',creds);
+ const change=(who,body)=>call(who,'/api/account/personal',body),read=async who=>(await call(who,'/api/account/personal')).body.personal;
+ assert.equal((await change(a,{operation:'like',ids:['a'],value:true})).status,200);assert.deepEqual((await read(b)).likes,['a']);
+ await change(a,{operation:'vault',ids:['b'],value:true});assert.ok((await read(b)).likes.includes('b'));await change(a,{operation:'vault',ids:['c'],value:true});await change(a,{operation:'move',ids:['c'],beforeId:'b'});assert.deepEqual((await read(b)).vault,['c','b']);
+ await change(a,{operation:'vault',ids:['c'],value:false});await change(a,{operation:'vault',ids:['d'],value:true});assert.deepEqual((await read(b)).vault,['b','d'],'append after removal preserves order');
+ await call(a,'/api/account/dislikes',{add:['a'],remove:[]});assert.ok(!(await read(b)).likes.includes('a'));assert.equal((await change(a,{operation:'like',ids:['a'],value:true})).status,400);await change(a,{operation:'vault',ids:['a'],value:true});assert.ok(!(await read(b)).likes.includes('a'),'dislike blocks automatic vault like');
+ const text='字'.repeat(100);assert.equal((await change(a,{operation:'note',ids:['b'],text})).status,200);assert.equal((await read(b)).notes.b,text);assert.equal((await change(a,{operation:'note',ids:['b'],text:text+'字'})).status,400);
+ await change(a,{operation:'merge',entries:[{id:'b',liked:true,vault:true,note:'guest overwrite'},{id:'new',liked:false,vault:true,note:'guest note'},{id:'a',liked:true,vault:true,note:''}]});const merged=await read(b);assert.equal(merged.notes.b,text);assert.equal(merged.notes.new,'guest note');assert.ok(merged.likes.includes('new'));assert.ok(!merged.likes.includes('a'));assert.deepEqual(merged.vault,['b','d','a','new']);
+ await call(other,'/api/account/register',{username:'OtherPersonal',password:'another-password'});assert.deepEqual(await read(other),{likes:[],vault:[],notes:{}});assert.equal((await change(browser(),{operation:'note',ids:['b'],text:'bad'})).status,401);assert.equal((await change(a,{operation:'note',ids:['<script>'],text:'bad'})).status,400);
+ const forged=await worker.fetch(new Request(base+'/api/account/personal',{method:'POST',headers:{origin:'https://evil.test','content-type':'application/json',cookie:a.cookie},body:JSON.stringify({operation:'like',ids:['b'],value:true})}),env);assert.equal(forged.status,403);
+ await change(a,{operation:'note',ids:['b'],text:''});assert.ok(!Object.hasOwn((await read(b)).notes,'b'));await call(a,'/api/account/logout',{});assert.deepEqual(await read(a),{likes:[],vault:[],notes:{}});assert.ok((await read(b)).vault.includes('b'));
+ console.log('PASS: personal likes/vault/notes sync, default vault likes, dislike exclusion, stable reorder, Unicode note limit, cloud-first merge, validation, CSRF and account isolation');
+}finally{fs.rmSync(tmp,{recursive:true,force:true});}
