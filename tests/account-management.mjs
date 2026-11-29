@@ -2,7 +2,7 @@ import fs from 'node:fs';import os from 'node:os';import path from 'node:path';i
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'drama-watchlist-test-')),dbFile=path.join(tmp,'db.sqlite');
 const python=`import json,sqlite3,sys
 p=json.load(open(sys.argv[1]))
-c=sqlite3.connect(p['file']);c.row_factory=sqlite3.Row
+c=sqlite3.connect(p['file']);c.row_factory=sqlite3.Row;c.execute('PRAGMA foreign_keys=ON')
 if 'schema' in p:
  c.executescript(p['schema']);c.commit();print('{}')
 else:
