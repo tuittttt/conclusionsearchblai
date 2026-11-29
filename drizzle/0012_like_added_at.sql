@@ -1,0 +1,1 @@
+ALTER TABLE account_personal ADD COLUMN liked_at INTEGER NOT NULL DEFAULT 0;
