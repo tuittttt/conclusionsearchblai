@@ -222,7 +222,7 @@ $('#delete-account-form').onsubmit=async event=>{event.preventDefault();if($('#d
 for(const region of regions){
 region.addEventListener('pointerdown',event=>{if(!event.isPrimary||event.button!==0||event.target.closest('input,textarea,select,[contenteditable="true"]'))return;gesture={id:event.pointerId,x:event.clientX,y:event.clientY};});
 region.addEventListener('pointercancel',()=>{gesture=null;});
-region.addEventListener('pointerup',event=>{if(!gesture||gesture.id!==event.pointerId)return;const dx=event.clientX-gesture.x,dy=event.clientY-gesture.y;gesture=null;if(Math.abs(dx)<35||Math.abs(dx)<Math.abs(dy)*1.5)return;const current=extraLibrary||(onlyFav?'favorites':watchFilter||'all');const next=Math.max(0,Math.min(modes.length-1,modes.indexOf(current)+(dx>0?1:-1)));suppressUntil=Date.now()+450;if(modes[next]!==current)chooseLibrary(modes[next]);});
+region.addEventListener('pointerup',event=>{if(!gesture||gesture.id!==event.pointerId)return;const dx=event.clientX-gesture.x,dy=event.clientY-gesture.y;gesture=null;if(Math.abs(dx)<35||Math.abs(dx)<Math.abs(dy)*1.5)return;const current=extraLibrary||(onlyFav?'favorites':watchFilter||'all');const next=Math.max(0,Math.min(modes.length-1,modes.indexOf(current)+(dx<0?1:-1)));suppressUntil=Date.now()+450;if(modes[next]!==current)chooseLibrary(modes[next]);});
 region.addEventListener('click',event=>{if(Date.now()<suppressUntil){event.preventDefault();event.stopImmediatePropagation();}},true);
 }
 })();
