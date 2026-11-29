@@ -20,6 +20,10 @@
     "FIREBASE_PROJECT_ID": "my-aisearch"
   },
   "assets": {
-    "directory": "./public/backgrounds"
+    "directory": "./dist/assets",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/source-code.zip"
+    ]
   }
 }

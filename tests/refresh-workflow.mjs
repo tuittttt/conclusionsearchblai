@@ -12,7 +12,7 @@ else:
 function sql(payload){const file=path.join(tmp,'query.json');fs.writeFileSync(file,JSON.stringify({file:dbFile,...payload}));const r=spawnSync('python',['-c',python,file],{stdio:['ignore','pipe','pipe'],encoding:'utf8',timeout:10000,maxBuffer:20*1024*1024});if(r.status!==0)throw Error(r.stderr);return JSON.parse(r.stdout);}
 sql({schema:fs.readdirSync('drizzle').filter(p=>p.endsWith('.sql')).sort().map(p=>fs.readFileSync('drizzle/'+p,'utf8').replaceAll('--> statement-breakpoint','')).join('\n')});
 class Statement{constructor(sqlText,args=[]){this.sql=sqlText;this.args=args}bind(...args){return new Statement(this.sql,args)}async all(){return sql({statements:[this]})[0]}async first(){return (await this.all()).results[0]||null}async run(){return this.all()}}
-const env={DB:{prepare:s=>new Statement(s),batch:async statements=>sql({statements})}};
+const env={ASSETS:{fetch:async()=>new Response(fs.readFileSync('dist/assets/source-code.zip'))},DB:{prepare:s=>new Statement(s),batch:async statements=>sql({statements})}};
 const workerFile=path.join(tmp,'worker.mjs');fs.copyFileSync('dist/server/index.js',workerFile);const {default:worker}=await import(workerFile);
 const seed=JSON.parse(fs.readFileSync('source-seed.json','utf8')),base='https://drama-cross-search.eagertangerine4.chatgpt.site';
 let fetchCount=0;const originalFetch=globalThis.fetch;
