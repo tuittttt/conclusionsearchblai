@@ -9,6 +9,8 @@ else:
  out=[]
  with c:
   for s in p['statements']:
+   if 'LIKE' in s['sql'].upper() and any(isinstance(v,str) and len(v.encode())>50 for v in s.get('args',[])):
+    raise sqlite3.OperationalError('LIKE or GLOB pattern too complex: SQLITE_ERROR')
    cur=c.execute(s['sql'],s.get('args',[]));rows=[dict(r) for r in cur.fetchall()] if cur.description else []
    out.append({'results':rows})
  print(json.dumps(out))`;
