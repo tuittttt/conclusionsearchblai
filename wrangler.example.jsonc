@@ -14,5 +14,8 @@
       "0 4,10,16,22 * * *"
     ]
   },
-  "keep_vars": true
+  "keep_vars": true,
+  "assets": {
+    "directory": "./public/backgrounds"
+  }
 }
