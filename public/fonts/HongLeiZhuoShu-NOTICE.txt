@@ -1,0 +1,8 @@
+鸿雷拙书简体 / HongLeiZhuoShu
+作者：鸿雷字记
+字标「剧集汇」使用原字体字形排版并渲染为 SVG 图形，未修改或再发布字体文件。
+字体来源与授权介绍：https://www.maoken.com/freefonts/17746.html
+作者发布声明：https://mp.weixin.qq.com/s/aAR8H_zzcqrngcHG1ZenfQ
+猫啃网收录的作者声明：任何途径免费商用，禁止第三方将字体用于转售或盈利。
+字体文件获取镜像：https://github.com/ShuShuHong/FreeFronts/blob/main/fonts/31_%E9%B8%BF%E9%9B%B7%E6%8B%99%E4%B9%A6%E7%AE%80%E4%BD%93.ttf
+本项目的 MIT 许可不适用于原字体设计。
