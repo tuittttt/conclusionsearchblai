@@ -1,7 +1,7 @@
 import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
 const els={},element=()=>({value:'',innerHTML:'',textContent:'',setAttribute(){},addEventListener(){}});
 const ctx={document:{querySelector:k=>els[k]??=element(),querySelectorAll:()=>[],addEventListener(){}},localStorage:{getItem:()=>null},fetch:()=>new Promise(()=>{})};vm.createContext(ctx);vm.runInContext(fs.readFileSync('app.js','utf8'),ctx);
-const a={id:'a',autoGroup:'same',source:'a',date:'2026-11-28',type:'AI剧',tags:['甜宠'],score:[4.5,10],title:'测试甲',en:'',aliases:[],resources:[],linkKey:'a'},b={...a,id:'b',source:'b',tags:['虐恋'],score:[3,2]},unrated={...a,id:'new',autoGroup:'new',title:'无评分剧',score:null};ctx.fixture=[a,b,unrated];vm.runInContext('data=fixture;populateTags()',ctx);
+const a={id:'a',autoGroup:'same',source:'a',date:'2026-11-28',type:'AI剧',tags:['甜宠'],score:[4.5,10],title:'测试甲',en:'',aliases:[],resources:[],linkKey:'a'},b={...a,id:'b',source:'b',tags:['虐恋'],score:[3,2]},unrated={...a,id:'new',autoGroup:'new',title:'无评分剧',score:null};ctx.fixture=[a,b,unrated];vm.runInContext('data=fixture;catalogLoaded=true;populateTags()',ctx);
 assert.ok(els['#tag-groups'].innerHTML.includes('甜宠'));assert.ok(els['#tag-groups'].innerHTML.includes('虐恋'));
 els['#min-rating'].value='4.5';els['#tag-filter'].value='甜宠';vm.runInContext('render()',ctx);assert.ok(els['#result'].innerHTML.includes('测试甲'));assert.ok(!els['#result'].innerHTML.includes('无评分剧'));assert.ok(els['#result'].innerHTML.includes('drama-tag'));
 els['#tag-filter'].value='虐恋';vm.runInContext('render()',ctx);assert.ok(els['#result'].innerHTML.includes('没有匹配'),'score from a cannot satisfy tag from b');
