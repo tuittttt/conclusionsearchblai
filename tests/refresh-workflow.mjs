@@ -1,4 +1,5 @@
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import assert from 'node:assert/strict';import {spawnSync}from'node:child_process';
+const realSetTimeout=globalThis.setTimeout;globalThis.setTimeout=(fn,ms,...args)=>realSetTimeout(fn,[1000,14000,15000].includes(ms)?0:ms,...args);
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'drama-refresh-test-')),dbFile=path.join(tmp,'db.sqlite');
 const python=`import json,sqlite3,sys
 p=json.load(open(sys.argv[1]));c=sqlite3.connect(p['file']);c.row_factory=sqlite3.Row
@@ -63,4 +64,4 @@ globalThis.fetch=async url=>String(url)==='https://www.pagevii.com/api/data'?Res
 assert.equal((await (await call('/api/refresh',options)).json()).sources.find(s=>s.source==='d').ok,false);assert.equal((await (await call('/api/catalog')).json()).items.filter(r=>r.source==='d').length,1);
 console.log('PASS: fourth source without seed, public catalog/ratings/tags/media/resources, draft and invalid link exclusion, stable redirects, failed update preservation');
 console.log('PASS: authorized same-site refresh, atomic snapshots, failed-source preservation, BG excluded from saved snapshots, immediate repeat refresh, overlap lock and stale-lock recovery, legacy redirect/count, open-source download');
-}finally{globalThis.fetch=originalFetch;fs.rmSync(tmp,{recursive:true,force:true});}
+}finally{globalThis.setTimeout=realSetTimeout;globalThis.fetch=originalFetch;fs.rmSync(tmp,{recursive:true,force:true});}
