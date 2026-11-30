@@ -92,6 +92,7 @@ const browseFields=['q','source-filter','date-filter','date-end','min-rating','t
 function saveBrowseState(){try{sessionStorage.setItem('drama-browse-state',JSON.stringify({values:Object.fromEntries(browseFields.map(id=>[id,$('#'+id).value])),tags:selectedTags,onlyFav,watchFilter,extraLibrary,hideWatched:$('#hide-watched').checked}));}catch{}}
 function restoreBrowseState(){try{const state=JSON.parse(sessionStorage.getItem('drama-browse-state')||'null');if(!state||typeof state!=='object')return;for(const id of browseFields){const value=state.values?.[id];if(typeof value!=='string'||value.length>500)continue;if(id==='source-filter'&&!['','a','b','c','d'].includes(value))continue;if(id==='sort-filter'&&!['latest','rating'].includes(value))continue;if(id==='date-filter'&&value&&!/^\d{4}-\d{2}-\d{2}$/.test(value))continue;if(id==='date-end'&&!['','same'].includes(value)&&!/^\d{4}-\d{2}-\d{2}$/.test(value))continue;if(id==='date-end'&&/^\d{4}-\d{2}-\d{2}$/.test(value))$('#date-end').innerHTML+='<option value="'+value+'">'+value+'</option>';$('#'+id).value=value;}selectedTags.splice(0,selectedTags.length,...(Array.isArray(state.tags)?state.tags.filter(t=>t&&typeof t.tag==='string'&&t.tag.length<=80&&['','a','b','c','d'].includes(t.source)).slice(0,100):[]));onlyFav=state.onlyFav===true;watchFilter=['watched','want'].includes(state.watchFilter)?state.watchFilter:'';extraLibrary=['likes','vault'].includes(state.extraLibrary)?state.extraLibrary:'';$('#hide-watched').checked=state.hideWatched===true;}catch{}}
 function render(){
+ $('#clear-search').hidden=!$('#q').value;
  paintLibraryBase();
  saveBrowseState();
  $('#open-date-calendar').textContent=$('#date-filter').value||'选择日期 ▦';
@@ -264,3 +265,5 @@ $('#result').addEventListener('click',event=>{const button=event.target.closest(
 $('#close-drama-intro').onclick=()=>{currentIntroRequest++;closeAccountDialog('#drama-intro-dialog');setPageScrollLock('intro',false);};$('#retry-drama-intro').onclick=()=>showDramaIntro(currentIntroGroup);
 
 $('#drama-intro-dialog').addEventListener('close',()=>{currentIntroRequest++;setPageScrollLock('intro',false);});
+
+$('#clear-search').onclick=()=>{$('#q').value='';page=1;render();$('#q').focus?.();};
