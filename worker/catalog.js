@@ -27,10 +27,14 @@ async function normalizeFlower(raw,reviews,fetchedAt,previous=[],tagData=null){
  const previousTags=new Map(previous.map(r=>[keyName(r.sourceTitle),r.tags||[]]));
  const previousScores=new Map(previous.map(r=>[keyName(r.sourceTitle),r.score]));
  const scores=new Map();for(const r of ratingsReady?reviews.reviews:[]){if(Number(r.rating)<.5||Number(r.rating)>5)continue;const k=keyName(r.drama),s=scores.get(k)||[0,0];s[0]+=Number(r.rating);s[1]++;scores.set(k,s);}
+ // Reviews may use a Chinese-only option while the catalog appends an English name.
+ // Match the source's punctuation-insensitive, mutually unique prefix rule; never guess between sequels.
+ const ratingKey=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]/gu,''),catalogKeys=raw.items.filter(x=>x.title).map(x=>ratingKey(x.title)),ratingEntries=[...scores].map(([key,value])=>({key:ratingKey(key),value}));
+ const matchedScores=new Map();for(const title of catalogKeys){const exact=ratingEntries.filter(r=>r.key===title);if(exact.length===1){matchedScores.set(title,exact[0].value);continue;}if(exact.length)continue;const candidates=ratingEntries.filter(r=>r.key.length>=4&&title.startsWith(r.key)&&catalogKeys.filter(t=>t.startsWith(r.key)).length===1&&ratingEntries.filter(other=>other.key.startsWith(r.key)).length===1);if(candidates.length===1)matchedScores.set(title,candidates[0].value);}
  return Promise.all(raw.items.filter(x=>x.title).map(async (x,sourceOrder)=>{
   const names=displayNames(x.title),legacy=keyName(names.en)===keyName("The CEO's Manservant")?'ceo':keyName(names.en)===keyName('Signed By My Dangerous Agent')?'agent':null;
   const stable=String(x.image||'').match(/[a-f0-9]{8}-[a-f0-9-]{27,}/i)?.[0]||(await digest(x.title)).slice(0,24);
-  const id=legacy||'a-'+stable,s=scores.get(keyName(x.title));
+  const id=legacy||'a-'+stable,s=matchedScores.get(ratingKey(x.title));
   return {id,...names,source:'a',sourceId:String(x.title),sourceTitle:x.title,description:flowerIntroText(x.description),date:x.date||null,sortAt:preciseTime(x.updated_at)||preciseTime(x.added_at),sourceOrder,type:'AI剧',tags:cleanTags(tagsReady?(tagMap.get(keyName(x.title))||[]):(previousTags.get(keyName(x.title))||[])),cover:safeURL(x.thumbnail||x.image,SOURCE_URLS.a),score:(s?scoreValue(s[0]/s[1],s[1]):null)||flowerSummaryScore(x.rating)||((!ratingsReady||reviews.stale)?previousScores.get(keyName(x.title)):null)||(!ratingsReady?flowerBackupScores.get(keyName(x.title)):null)||null,url:SOURCE_URLS.a+'drama.html?title='+encodeURIComponent(x.title)+'&drama='+encodeURIComponent(x.title),linkKey:(legacy||id)+'-a',resources:Object.entries(x.links||{}).map(([label,url])=>({label,url:safeURL(url)})).filter(r=>r.url),fetchedAt};
  }));
 }
