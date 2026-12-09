@@ -95,7 +95,7 @@ async function fetchFlowerRatings(pause=ms=>new Promise(resolve=>setTimeout(reso
  for(let attempt=0;attempt<delays.length;attempt++){
   if(delays[attempt])await pause(delays[attempt]);
   try{
-   const reviews=await fetchSource('https://api.cloudofflower.ccwu.cc/reviews',false,{'cache-control':'no-cache'},timeouts[attempt]);
+   const reviews=await fetchSource('https://api2.cloudofflower.ccwu.cc/reviews',false,{'cache-control':'no-cache'},timeouts[attempt]);
    if(Array.isArray(reviews?.reviews)&&(reviews.ready||reviews.reviews.length)){
     if(reviews.ready&&!reviews.stale)return reviews;
     const cached={...reviews,ready:true,stale:true};
@@ -107,7 +107,7 @@ async function fetchFlowerRatings(pause=ms=>new Promise(resolve=>setTimeout(reso
  return fallback||{error:error.slice(0,100)};
 }
 async function fetchSourceSnapshot(source,previous=[]){const fetchedAt=new Date().toISOString();
- if(source==='a'){const [raw,reviews,tagData]=await Promise.all([fetchSource(SOURCE_URLS.a+'data.json'),fetchFlowerRatings(),fetchSource('https://api.cloudofflower.ccwu.cc/tags').catch(()=>null)]);const ratingsReady=Array.isArray(reviews?.reviews)&&reviews.ready;return {records:await normalizeFlower(raw,reviews,fetchedAt,previous,tagData),warning:[ratingsReady?(reviews.stale?'评分暂不可用（实时）：重试后原站仍返回缓存，本次未取得实时评分':null):'评分暂不可用（接口）：已保留历史评分'+(typeof FLOWER_RATING_BACKUP!=='undefined'?'，缺失评分由 '+FLOWER_RATING_BACKUP.capturedAt.slice(0,10)+' 公开快照补充':'')+(reviews?.error?'（'+reviews.error+'）':''),Array.isArray(tagData?.tags)&&Array.isArray(tagData?.options)?null:'标签暂不可用：保留已有标签，接口恢复后自动补充'].filter(Boolean).join('；')||null,successAt:fetchedAt,sourceUpdatedAt:raw.generated};}
+ if(source==='a'){const [raw,reviews,tagData]=await Promise.all([fetchSource(SOURCE_URLS.a+'data.json'),fetchFlowerRatings(),fetchSource('https://api2.cloudofflower.ccwu.cc/tags').catch(()=>null)]);const ratingsReady=Array.isArray(reviews?.reviews)&&reviews.ready;return {records:await normalizeFlower(raw,reviews,fetchedAt,previous,tagData),warning:[ratingsReady?(reviews.stale?'评分暂不可用（实时）：重试后原站仍返回缓存，本次未取得实时评分':null):'评分暂不可用（接口）：已保留历史评分'+(typeof FLOWER_RATING_BACKUP!=='undefined'?'，缺失评分由 '+FLOWER_RATING_BACKUP.capturedAt.slice(0,10)+' 公开快照补充':'')+(reviews?.error?'（'+reviews.error+'）':''),Array.isArray(tagData?.tags)&&Array.isArray(tagData?.options)?null:'标签暂不可用：保留已有标签，接口恢复后自动补充'].filter(Boolean).join('；')||null,successAt:fetchedAt,sourceUpdatedAt:raw.generated};}
  if(source==='b'){const [raw,social]=await Promise.all([fetchSource(SOURCE_URLS.b+'api/select?table=drama_library&id=main'),fetchSource(SOURCE_URLS.b+'api/select?table=drama_library&id=guest_social').then(r=>{if(r.error)throw Error();return decodeSweetRatings(r.data?.data);}).catch(()=>null)]);if(raw.error||!Array.isArray(raw.data?.data))throw Error('来源数据未准备好');return {records:normalizeSweet(raw.data.data,fetchedAt,social,previous),warning:social?null:'评分暂不可用（新评分接口）：已保留可用的历史评分',successAt:fetchedAt,sourceUpdatedAt:raw.data.updated_at};}
  if(source==='d'){const raw=await fetchSource(SOURCE_URLS.d+'api/data');return {records:normalizePageVII(raw,fetchedAt),successAt:fetchedAt,sourceUpdatedAt:null};}
  const [raw,stats]=await Promise.all([fetchSource(SOURCE_URLS.c+'api/dramas'),fetchSource(SOURCE_URLS.c+'api/stats?all=1')]);return {records:normalizeCat(raw,stats,fetchedAt),successAt:fetchedAt,sourceUpdatedAt:null};
