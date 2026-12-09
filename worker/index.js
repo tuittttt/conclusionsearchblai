@@ -11,7 +11,7 @@ export default {async fetch(request,env,ctx){
  if(url.pathname==='/api/drama-intro'){try{const ids=(url.searchParams.get('ids')||url.searchParams.get('id')||'').split(',');const intro=await dramaIntro(env,ids);return intro?json(intro):json({error:'该剧没有匹配到来源记录'},404);}catch{return json({error:'介绍暂时无法读取，请稍后重试'},503);}}
 
  if(url.pathname==='/api/refresh-status'){try{return json(await refreshStatus(env));}catch{return json({error:'同步状态暂不可用'},503);}}
- if(url.pathname==='/api/refresh'){try{return await refreshCatalog(request,env);}catch(error){console.error('manual refresh failed');return json({error:'更新服务暂时不可用，已有数据保留，请稍后重试。'},503);}}
+ if(url.pathname==='/api/refresh'){try{return await refreshCatalog(request,env,ctx);}catch(error){console.error('manual refresh failed');return json({error:'更新服务暂时不可用，已有数据保留，请稍后重试。'},503);}}
  const account=await accountEndpoint(request,env);if(account)return account;
  const aliases=await aliasEndpoint(request,env);if(aliases)return aliases;
  if(url.pathname==='/api/counts'){

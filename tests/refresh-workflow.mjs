@@ -32,6 +32,7 @@ calls=fetchCount;r=await call('/api/refresh',options);assert.equal((await r.json
 sql({statements:[{sql:"UPDATE refresh_runs SET started_at=? WHERE slot='other'",args:[new Date(Date.now()-360000).toISOString()]}]});
 assert.equal((await (await call('/api/refresh',options)).json()).status,'partial');
 assert.equal((await (await call('/api/refresh-status')).json()).nextAllowedAt,null);
+sql({statements:[{sql:"INSERT INTO refresh_runs(slot,started_at,status) VALUES ('expired-status',?,'running')",args:[new Date(Date.now()-360000).toISOString()]}]});await call('/api/refresh-status');assert.equal(sql({statements:[{sql:"SELECT status FROM refresh_runs WHERE slot='expired-status'"}]})[0].results[0].status,'failed');
 // New Sweet origin uses the site's public SQLite API and keeps stable click keys.
 const failingSweet=globalThis.fetch;
 sql({statements:[{sql:'DELETE FROM refresh_runs'}]});
