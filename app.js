@@ -139,23 +139,30 @@ $('#merge-query').oninput=updateMergeTargets;
 $('#proposal-kind').onchange=updateProposalMode;$('#proposal-close').onclick=()=>$('#proposal-dialog').close();
 $('#proposal-form').onsubmit=async event=>{event.preventDefault();const button=$('#proposal-submit');button.disabled=true;$('#proposal-error').textContent='提交中…';try{await postAlias('/api/aliases',{kind:$('#proposal-kind').value,left_id:$('#proposal-left').value,right_id:$('#merge-target').value,alias_name:$('#alias-name').value,reason:$('#proposal-reason').value});$('#proposal-dialog').close();$('#community-status').textContent='提议已提交，包含你的 1 个支持。累计 2 个浏览器支持后自动生效。';}catch(error){$('#proposal-error').textContent=error.message;}finally{button.disabled=false;}};
 $('#refresh-proposals').onclick=loadAliases;
+async function refreshJSONRequest(url,options={},timeout=8000){
+ const controller=typeof AbortController==='function'?new AbortController():null;let timer;
+ const request=(async()=>{const response=await fetch(url,{...options,...(controller?{signal:controller.signal}:{})});return {response,result:await response.json()};})();
+ if(typeof setTimeout!=='function')return request;
+ try{return await Promise.race([request,new Promise((_,reject)=>{timer=setTimeout(()=>{controller?.abort();reject(Error('更新连接超时，已有数据保留，请稍后重试。'));},timeout);})]);}finally{clearTimeout(timer);}
+}
 async function readManualRefreshResult(response,startedAt){
  try{const result=await response.json();if(result&&typeof result==='object'&&(typeof result.status==='string'||typeof result.error==='string'))return result;}catch{}
  // A proxy error page or truncated JSON does not prove the background update failed.
- try{const check=await fetch('/api/refresh-status',{cache:'no-store'});if(check.ok){const {lastRun}=await check.json();if(lastRun?.status==='running')return {status:'already_started'};if(lastRun&&Date.parse(lastRun.startedAt)>=startedAt-5000&&Date.parse(lastRun.finishedAt)>=startedAt&&['succeeded','partial','failed'].includes(lastRun.status)&&Array.isArray(lastRun.summary))return {status:lastRun.status,sources:lastRun.summary,recovered:true};}}catch{}
+ try{const {response:check,result:status}=await refreshJSONRequest('/api/refresh-status',{cache:'no-store'});if(check.ok){const {lastRun}=status;if(lastRun?.status==='running')return {status:'already_started'};if(lastRun&&Date.parse(lastRun.startedAt)>=startedAt-5000&&Date.parse(lastRun.finishedAt)>=startedAt&&['succeeded','partial','failed'].includes(lastRun.status)&&Array.isArray(lastRun.summary))return {status:lastRun.status,sources:lastRun.summary,recovered:true};}}catch{}
  throw Error('未能读取更新结果，可能是连接中断或服务器暂时繁忙。已有数据保留，请稍后重试。');
 }
 async function waitForManualRefresh(){
- for(let attempt=0;attempt<60;attempt++){
-  $('#refresh-status').textContent='正在确认后台更新进度，请稍候…';
+ const deadline=Date.now()+90000;
+ for(let attempt=0;attempt<45&&Date.now()<deadline;attempt++){
+  $('#refresh-status').textContent='正在确认后台更新进度（最多等待90秒）…';
   await catalogPause(2000);
-  let run;try{const response=await fetch('/api/refresh-status',{cache:'no-store'});if(!response.ok)continue;run=(await response.json()).lastRun;}catch{continue;}
+  let run;try{const {response,result}=await refreshJSONRequest('/api/refresh-status',{cache:'no-store'},Math.max(1,Math.min(8000,deadline-Date.now())));if(!response.ok)continue;run=result.lastRun;}catch{continue;}
   if(run&&['succeeded','partial'].includes(run.status)&&Array.isArray(run.summary))return {status:run.status,sources:run.summary};
   if(!run||run.status==='failed')throw Error('上次更新已中断或超时，状态已释放，请重新点击手动更新数据。');
  }
  throw Error('暂时未能确认更新完成，已有数据保留，请稍后再试。');
 }
-$('#refresh-catalog').onclick=async()=>{const button=$('#refresh-catalog');button.disabled=true;$('#refresh-status').textContent='正在读取四个原站，通常需要几秒到几十秒，请稍候…';try{const startedAt=Date.now(),r=await fetch('/api/refresh',{method:'POST'});let result=await readManualRefreshResult(r,startedAt);if(!r.ok&&!result.recovered&&result.status!=='already_started')throw Error(result.error||'更新失败，请稍后重试');if(result.status==='already_started')result=await waitForManualRefresh();{const failures=(result.sources||[]).filter(s=>!s.ok);$('#refresh-status').textContent=failures.length?'已更新可用来源；'+failures.map(s=>SOURCE_NAMES[s.source]).join('、')+'暂时失败，已保留上次数据。':'四个来源已更新成功。';const warnings=(result.sources||[]).filter(s=>s.warning);if(warnings.length)$('#refresh-status').textContent+=' '+warnings.map(s=>SOURCE_NAMES[s.source]+'：'+s.warning).join('；');}dramaIntroCache.clear();await loadCatalog(true);await loadAliases();}catch(error){$('#refresh-status').textContent=error?.name==='SyntaxError'?'更新结果格式异常，已有数据保留，请稍后重试。':error?.name==='TypeError'?'更新连接中断，已有数据保留，请稍后重试。':error.message;}finally{button.disabled=false;}};
+$('#refresh-catalog').onclick=async()=>{const button=$('#refresh-catalog');button.disabled=true;$('#refresh-status').textContent='正在读取四个原站，通常需要几秒到几十秒，请稍候…';try{const startedAt=Date.now();let r,result;try{const reply=await refreshJSONRequest('/api/refresh',{method:'POST'},90000);r=reply.response;result=reply.result;}catch{r={ok:true};result=await waitForManualRefresh();}if(!r.ok&&!result.recovered&&result.status!=='already_started')throw Error(result.error||'更新失败，请稍后重试');if(result.status==='already_started')result=await waitForManualRefresh();{const failures=(result.sources||[]).filter(s=>!s.ok);$('#refresh-status').textContent=failures.length?'已更新可用来源；'+failures.map(s=>SOURCE_NAMES[s.source]).join('、')+'暂时失败，已保留上次数据。':'四个来源已更新成功。';const warnings=(result.sources||[]).filter(s=>s.warning);if(warnings.length)$('#refresh-status').textContent+=' '+warnings.map(s=>SOURCE_NAMES[s.source]+'：'+s.warning).join('；');}dramaIntroCache.clear();await loadCatalog(true);await loadAliases();}catch(error){$('#refresh-status').textContent=error?.name==='SyntaxError'?'更新结果格式异常，已有数据保留，请稍后重试。':error?.name==='TypeError'?'更新连接中断，已有数据保留，请稍后重试。':error.message;}finally{button.disabled=false;}};
 $('#result').addEventListener('click',e=>{const link=e.target.closest('[data-copy]');if(!link)return;const d=data.find(x=>x.id===link.dataset.copy),status=$('#copy-status');if(!navigator.clipboard?.writeText){status.textContent='当前浏览器无法自动复制，请手动复制剧名：'+d.sourceTitle;return;}navigator.clipboard.writeText(d.sourceTitle).then(()=>{status.textContent='已复制“'+d.sourceTitle+'”。请在原站搜索框中粘贴并搜索。';}).catch(()=>{status.textContent='复制未成功，请手动复制剧名：'+d.sourceTitle;});});
 try{const size=localStorage.getItem('drama-page-size');$('#page-size').value=['12','24','48','96'].includes(size)?size:'24';}catch{$('#page-size').value='24';}
 $('#page-size').onchange=()=>{page=1;try{localStorage.setItem('drama-page-size',$('#page-size').value);}catch{}render();};
