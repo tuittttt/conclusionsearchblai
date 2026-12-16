@@ -37,3 +37,12 @@ ctx.document.querySelectorAll=()=>[];const calendar=ctx.document.querySelector('
 
 assert.equal(vm.runInContext("splitPlatforms('NetShort、TikTok、TikTok').join('|')",ctx),'NetShort|TikTok');
 assert.ok(vm.runInContext("scorePreview({members:[{source:'a',score:[4]},{source:'e',score:[5]}]}).indexOf('短喵') < scorePreview({members:[{source:'a',score:[4]},{source:'e',score:[5]}]}).indexOf('种花')",ctx));
+vm.runInContext(`
+ $('#clear-filters').onclick();
+ $('#hide-unrated').checked=true;
+ if(matchesCatalogFilters({members:[{score:null}]}))throw Error('unrated group visible');
+ if(!matchesCatalogFilters({members:[{score:null},{score:[4,2]}]}))throw Error('rated group hidden');
+ $('#clear-filters').onclick();
+ if(!matchesCatalogFilters({members:[{score:null}]}))throw Error('reset failed');
+ if(sourceRows({members:[]})!=='')throw Error('unmatched rows visible');
+`,ctx);
