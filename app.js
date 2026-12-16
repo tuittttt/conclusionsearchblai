@@ -79,16 +79,16 @@ function platformBadges(d){
 }
 function populatePlatforms(){
  
- const counts=new Map();
+ const platforms=new Set();
  for(const m of data)if(m.source==='e'){
   m.platforms=splitPlatforms(m.platform);
   m.tags=m.platforms;
-  for(const name of m.platforms)counts.set(name,(counts.get(name)||0)+1);
+  for(const name of m.platforms)platforms.add(name);
  }
- const names=[...counts.keys()].sort((a,b)=>counts.get(b)-counts.get(a)||a.localeCompare(b));
- platformNames=names;
+ platformNames=[...platforms];
  syncPlatformLabel();
 }
+const platformOrder=new Intl.Collator('en',{sensitivity:'base',numeric:true});
 let platformNames=[],draftPlatforms=new Set();
 function chosenPlatforms(){return splitPlatforms($('#platform-filter')?.value)}
 function syncPlatformLabel(){
@@ -97,7 +97,7 @@ function syncPlatformLabel(){
 }
 function drawPlatforms(){
  const q=norm($('#platform-search').value);
- const names=[...new Set([...platformNames,...draftPlatforms])].filter(n=>norm(n).includes(q));
+ const names=[...new Set([...platformNames,...draftPlatforms])].filter(n=>norm(n).includes(q)).sort(platformOrder.compare);
  $('#platform-grid').innerHTML=names.map(n=>`<button type="button" data-platform="${esc(n)}" aria-pressed="${draftPlatforms.has(n)}"><i style="--p:${n.charCodeAt(0)*37%360}">${esc(n[0].toUpperCase())}</i>${esc(n)}</button>`).join('')||'<p>未找到平台</p>';
  $('#platform-apply').textContent=draftPlatforms.size?'确定（'+draftPlatforms.size+'）':'确定';
 }
