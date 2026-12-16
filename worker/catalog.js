@@ -1,5 +1,5 @@
-const SOURCE_NAMES={a:'在云的背面种花',b:'甜度满分小剧院',c:'喵仔的剧集库',d:'风停在第七页 · PageVII'};
-const SOURCE_URLS={a:'https://aishort.cloudofflowers.com/',b:'https://www.tdmf.top/',c:'https://mztj666.com/',d:'https://www.pagevii.com/'};
+const SOURCE_NAMES={a:'在云的背面种花',b:'甜度满分小剧院',c:'喵仔的剧集库',d:'风停在第七页 · PageVII',e:'ShortMew'};
+const SOURCE_URLS={a:'https://aishort.cloudofflowers.com/',b:'https://www.tdmf.top/',c:'https://mztj666.com/',d:'https://www.pagevii.com/',e:'https://www.shortmew.cn/'};
 const keyName=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[’‘]/g,"'").replace(/[\p{P}\p{Z}\s]/gu,'');
 function safeURL(raw,base){if(typeof raw!=='string'||!raw.trim())return null;try{const u=new URL(raw,base);return u.protocol==='https:'?u.href:null;}catch{return null;}}
 function displayNames(title,en=''){
@@ -75,6 +75,60 @@ function matchCatalog(snapshots){
  }
  return records.map(r=>({...r,autoGroup:find(r.id)}));
 }
+// Keep the existing library and its group IDs independent of rating-only sources.
+function attachShortMew(items,pages){
+ const index=new Map(),byId=new Map(),matches=new Map();
+ function keys(r){return [r.en,r.title,...r.aliases].map(keyName).filter(k=>k.length>=3);}
+ for(const r of items)for(const k of keys(r)){
+  if(!index.has(k))index.set(k,new Map());
+  index.get(k).set(r.autoGroup,r);
+ }
+ for(const page of pages)for(const row of page.rows)byId.set(row[0],row);
+ for(const [id,title,en,platform,score,count] of byId.values()){
+  const names=displayNames(title,en),english=keyName(en);
+  const candidates=new Map();
+  for(const k of keys(names))for(const [group,r] of index.get(k)||[]){
+   if(english&&r.en&&keyName(r.en)!==english)continue;
+   candidates.set(group,r);
+  }
+  if(candidates.size!==1)continue;
+  const [[autoGroup,r]]=candidates;
+  const record={id:'e-'+id,source:'e',sourceId:String(id),sourceTitle:title,...names,autoGroup,
+   score:scoreValue(score/2,count),originalScore:score,platform,tags:cleanTags(platform),type:'',
+   date:r.date,sortAt:r.sortAt,sourceOrder:r.sourceOrder,resources:[],cover:null,
+   linkKey:'e-'+id+'-e',url:SOURCE_URLS.e+'?q='+encodeURIComponent(names.aliases[0]||title)};
+  matches.set(autoGroup,matches.has(autoGroup)?null:record);
+ }
+ const records=[...matches.values()].filter(Boolean);
+ items.push(...records);
+ return {records,successAt:pages.map(p=>p.at).sort()[0],warning:'评分与平台分批同步，时间为最早一批'};
+}
+async function shortMewPages(env){
+ const pages=typeof MEW_SEED==='undefined'?[]:MEW_SEED.slice();
+ if(!pages.length)return pages;
+ try{
+  const saved=await env.DB.prepare("SELECT chunk_index,payload FROM source_snapshots WHERE source='e' AND revision='rolling' ORDER BY chunk_index").all();
+  for(const {chunk_index,payload} of saved.results)pages[chunk_index-1]=JSON.parse(payload);
+ }catch{console.warn('ShortMew snapshot unavailable');}
+ return pages.filter(Boolean).sort((a,b)=>a.at.localeCompare(b.at));
+}
+async function syncShortMew(env){
+ const load=async n=>{
+  const raw=await fetchSource(SOURCE_URLS.e+'api/data?view=browse&page='+n,false,{},9000);
+  if(!raw.browse?.total||!raw.dramas?.length||raw.dramas.some(x=>!x.id||!x.title||!('score' in x)))throw Error('ShortMew 目录异常');
+  const rows=raw.dramas.filter(x=>!x.hiddenFromPublic).map(x=>[x.id,x.title,x.englishTitle,x.platform,x.score,x.reviewCount]);
+  return {rows,at:new Date().toISOString(),total:raw.browse.total};
+ };
+ const first=await load(1),last=Math.ceil(first.total/20);
+ const start=2+Math.floor(Date.now()/1800000)%12*Math.ceil((last-1)/12);
+ const batch=[[1,first]];
+ for(let n=start;n<=last&&n<start+Math.ceil((last-1)/12);n+=4){
+  const result=await Promise.allSettled(Array.from({length:Math.min(4,last-n+1,start+Math.ceil((last-1)/12)-n)},async(_,i)=>[n+i,await load(n+i)]));
+  for(const r of result)if(r.status==='fulfilled')batch.push(r.value);
+ }
+ await env.DB.batch(batch.map(([n,data])=>env.DB.prepare("INSERT OR REPLACE INTO source_snapshots(source,revision,chunk_index,payload) VALUES ('e','rolling',?,?)").bind(n,JSON.stringify(data))));
+ liveCatalogCache=null;
+}
 let liveCatalogCache=null;
 async function getCatalog(env,force=false){
  if(!force&&liveCatalogCache&&Date.now()-liveCatalogCache.time<60000)return liveCatalogCache.value;
@@ -89,10 +143,11 @@ async function getCatalog(env,force=false){
  // Stored snapshots may still contain the retired WorkBuddy address.
  for(const r of snapshots.b?.records||[]){r.url=SOURCE_URLS.b;r.cover=SOURCE_URLS.b+'posters/'+String(r.sourceId).replace(/[^A-Za-z0-9_-]/g,'_')+'.webp';}
  const items=matchCatalog(snapshots),groups=new Set(items.map(r=>r.autoGroup));
- const value={items,meta:{sourceRecordCount:items.length,dramaCount:groups.size,sources:['a','b','c','d'].map(source=>({source,name:SOURCE_NAMES[source],count:snapshots[source]?.records.length||0,successAt:snapshots[source]?.successAt||null,sourceUpdatedAt:snapshots[source]?.sourceUpdatedAt||null,warning:snapshots[source]?.error?.match(/^(评分暂不可用|标签暂不可用)/)?snapshots[source].error:null,error:snapshots[source]?.error?.match(/^(评分暂不可用|标签暂不可用)/)?null:(snapshots[source]?.error||null)})),schedule:null}};
+ const pages=await shortMewPages(env);if(pages.length)snapshots.e=attachShortMew(items,pages);
+ const value={items,meta:{sourceRecordCount:items.length,dramaCount:groups.size,sources:['a','b','c','d',...(snapshots.e?['e']:[])].map(source=>({source,name:SOURCE_NAMES[source],count:snapshots[source]?.records.length||0,successAt:snapshots[source]?.successAt||null,sourceUpdatedAt:snapshots[source]?.sourceUpdatedAt||null,warning:snapshots[source]?.error?.match(/^(评分暂不可用|标签暂不可用)/)?snapshots[source].error:null,error:snapshots[source]?.error?.match(/^(评分暂不可用|标签暂不可用)/)?null:(snapshots[source]?.error||null)})),schedule:null}};
  liveCatalogCache={time:Date.now(),value};return value;
 }
-function catalogRoutes(items){const routes={'source-a':SOURCE_URLS.a,'source-b':SOURCE_URLS.b,'source-c':SOURCE_URLS.c,'source-d':SOURCE_URLS.d};for(const r of items){routes[r.linkKey]=r.url;r.resources.forEach((link,i)=>routes[r.linkKey+'-resource-'+i]=link.url);}return routes;}
+function catalogRoutes(items){const routes={'source-a':SOURCE_URLS.a,'source-b':SOURCE_URLS.b,'source-c':SOURCE_URLS.c,'source-d':SOURCE_URLS.d,'source-e':SOURCE_URLS.e};for(const r of items){routes[r.linkKey]=r.url;r.resources.forEach((link,i)=>routes[r.linkKey+'-resource-'+i]=link.url);}return routes;}
 async function fetchSource(url,asText=false,headers={},timeout=20000){const response=await fetch(url,{headers:{accept:asText?'text/html':'application/json',...headers},signal:AbortSignal.timeout(timeout)});if(!response.ok){const error=Error('来源返回 HTTP '+response.status);error.status=response.status;throw error;}return asText?response.text():response.json();}
 async function decodeSweetRatings(raw){if(!raw||typeof raw!=='object')throw Error('评分数据未准备好');if(raw._gz===1){if(typeof raw.d!=='string'||raw.d.length>8*1024*1024)throw Error('评分压缩数据异常');const bytes=Uint8Array.from(atob(raw.d),c=>c.charCodeAt(0));raw=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();}if(!raw.r||typeof raw.r!=='object'||Array.isArray(raw.r))throw Error('评分格式不正确');return raw.r;}
 async function fetchFlowerRatings(pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))){

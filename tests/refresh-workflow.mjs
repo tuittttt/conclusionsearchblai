@@ -24,7 +24,12 @@ assert.equal((await call('/api/refresh',{method:'POST',headers:{origin:base}})).
 assert.equal((await call('/api/refresh',{method:'POST',headers:{origin:'https://other.test'}})).status,403);
 const options={method:'POST',headers:{origin:base,cookie:'drama_visitor=11111111-1111-4111-8111-111111111111'}};
 let r=await call('/api/refresh',options);assert.equal(r.status,200);const result=await r.json();assert.equal(result.status,'partial');assert.equal(result.sources.find(r=>r.source==='b').ok,false);
-const catalog=await (await call('/api/catalog')).json();assert.equal(catalog.items.filter(r=>r.source==='b').length,587);assert.ok(catalog.meta.sources.find(s=>s.source==='b').error);assert.equal(catalog.meta.sourceRecordCount,1066+seed.c.records.filter(r=>r.type==='AI剧'&&r.tags[0]==='bl').length);
+const catalog=await (await call('/api/catalog')).json();assert.equal(catalog.items.filter(r=>r.source==='b').length,587);assert.ok(catalog.meta.sources.find(s=>s.source==='b').error);const mew=catalog.items.filter(r=>r.source==='e');
+assert.ok(mew.length>0);
+const prince=mew.find(r=>r.sourceId==='12');
+assert.equal(prince.platform,'TikTok');
+assert.equal(prince.score[0],Math.round(prince.originalScore*5)/10);
+assert.equal(catalog.meta.sourceRecordCount,mew.length+1066+seed.c.records.filter(r=>r.type==='AI剧'&&r.tags[0]==='bl').length);
 let calls=fetchCount;r=await call('/api/refresh',options);assert.equal((await r.json()).status,'partial');assert.ok(fetchCount>calls);
 // A claim from another Worker blocks overlap, but abandoned claims expire.
 sql({statements:[{sql:"INSERT INTO refresh_runs(slot,started_at,status) VALUES ('other',?,'running')",args:[new Date().toISOString()]}]});

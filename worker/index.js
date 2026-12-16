@@ -30,4 +30,4 @@ export default {async fetch(request,env,ctx){
  }
  if(url.pathname==='/'||url.pathname==='/index.html'||url.pathname==='/auth/email')return new Response(request.method==='HEAD'?null:HTML,{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store, max-age=0','pragma':'no-cache','expires':'0'}});
  return new Response('Not found',{status:404});
-},async scheduled(event,env,ctx){ctx.waitUntil(runCatalogRefresh(env));}};
+},async scheduled(event,env,ctx){ctx.waitUntil(event.cron==='7,37 * * * *'?syncShortMew(env):runCatalogRefresh(env));}};
