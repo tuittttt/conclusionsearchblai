@@ -141,7 +141,39 @@ function toggleDrama(id){if($('#display-mode').value==='summary'){if(expandedCar
 const browseFields=['q','platform-filter','source-filter','date-filter','date-end','min-rating','tag-filter','sort-filter','want-kind'];
 function saveBrowseState(){try{sessionStorage.setItem('drama-browse-state',JSON.stringify({values:Object.fromEntries(browseFields.map(id=>[id,$('#'+id).value])),tags:selectedTags,onlyFav,watchFilter,extraLibrary,hideFolded:$('#hide-folded').checked,hideWatched:$('#hide-watched').checked}));}catch{}}
 function restoreBrowseState(){try{const state=JSON.parse(sessionStorage.getItem('drama-browse-state')||'null');if(!state||typeof state!=='object')return;for(const id of browseFields){const value=state.values?.[id];if(typeof value!=='string'||value.length>500)continue;if(id==='source-filter'&&!['','a','b','c','d','e'].includes(value))continue;if(id==='sort-filter'&&!['latest','rating'].includes(value))continue;if(id==='want-kind'&&!['','following','unwatched'].includes(value))continue;if(id==='date-filter'&&value&&!/^\d{4}-\d{2}-\d{2}$/.test(value))continue;if(id==='date-end'&&!['','same'].includes(value)&&!/^\d{4}-\d{2}-\d{2}$/.test(value))continue;if(id==='date-end'&&/^\d{4}-\d{2}-\d{2}$/.test(value))$('#date-end').innerHTML+='<option value="'+value+'">'+value+'</option>';$('#'+id).value=value;}selectedTags.splice(0,selectedTags.length,...(Array.isArray(state.tags)?state.tags.filter(t=>t&&typeof t.tag==='string'&&t.tag.length<=80&&['','a','b','c','d','e'].includes(t.source)).slice(0,100):[]));onlyFav=state.onlyFav===true;watchFilter=['watched','want'].includes(state.watchFilter)?state.watchFilter:'';extraLibrary=['likes','vault'].includes(state.extraLibrary)?state.extraLibrary:'';$('#hide-watched').checked=state.hideWatched===true;$('#hide-folded').checked=state.hideFolded===true;}catch{}}
+function renderAppliedFilters(){
+ const chips=[];
+ function add(key,label){
+  chips.push(`<button type="button" data-remove-filter="${key}" aria-label="移除${esc(label)}">${esc(label)}<span aria-hidden="true">×</span></button>`);
+ }
+ const source=$('#source-filter').value,min=$('#min-rating').value;
+ const sites={a:'种花',b:'甜度',c:'喵仔',d:'第七页',e:'短喵'};
+ if(source)add('source-filter',sites[source]);
+ if(min)add('min-rating',`评分 ${source?'>':'≥'} ${min}`);
+ const start=$('#date-filter').value,end=$('#date-end').value;
+ if(start)add('date-filter',start+(end==='same'||end===start?'':end?' 至 '+end:' 至今'));
+ chosenPlatforms().forEach((name,i)=>add('platform:'+i,name));
+ selectedTags.forEach(({tag,source},i)=>add('tag:'+i,(sites[source]?sites[source]+' · ':'')+tag));
+ if($('#tag-filter').value.trim())add('tag-filter','标签 · '+$('#tag-filter').value.trim());
+ $('#applied-filters').innerHTML=chips.join('');
+ $('#filter-caption').textContent=chips.length?'筛选 · '+chips.length:'筛选';
+}
+$('#applied-filters').onclick=e=>{
+ const key=e.target.closest('[data-remove-filter]')?.dataset.removeFilter;
+ if(!key)return;
+ const [kind,i]=key.split(':');
+ if(kind==='platform'){
+  $('#platform-filter').value=chosenPlatforms().filter((_,j)=>j!==Number(i)).join('、');
+  syncPlatformLabel();
+ }else if(kind==='tag')selectedTags.splice(Number(i),1);
+ else if(['date-filter','source-filter','min-rating','tag-filter'].includes(kind)){
+  $('#'+kind).value='';
+  if(kind==='date-filter')$('#date-end').value='same';
+ }
+ page=1;populateDates();populateTags();render();
+};
 function render(){
+ renderAppliedFilters();
  $('#clear-search').hidden=!$('#q').value;
  $('#want-kind-label').hidden=watchFilter!=='want';
  paintLibraryBase();
@@ -249,8 +281,8 @@ function submitPageJump(event,input){event.preventDefault();const requested=Numb
 $('#page-jump').onsubmit=event=>submitPageJump(event,$('#jump-page'));
 $('#q').oninput=()=>{page=1;render();};$('#source-filter').onchange=()=>{populateDates();populateTags();page=1;render();};$('#sort-filter').onchange=$('#date-filter').onchange=$('#date-end').onchange=()=>{page=1;render();};$('#reset-date').onclick=()=>{$('#date-filter').value='';$('#date-end').value='same';page=1;render();};$('#previous-page').onclick=()=>{page--;render();$('#catalog-summary').scrollIntoView({block:'start'});};$('#next-page').onclick=()=>{page++;render();$('#catalog-summary').scrollIntoView({block:'start'});};function chooseLibrary(mode){extraLibrary=['likes','vault'].includes(mode)?mode:'';if(mode==='watched'){$('#hide-watched').checked=false;try{localStorage.setItem('drama-hide-watched','false');}catch{}}onlyFav=mode==='favorites';watchFilter=['watched','want'].includes(mode)?mode:'';page=1;filters();}
 $('#likes').onclick=()=>chooseLibrary('likes');$('#vault').onclick=()=>chooseLibrary('vault');$('#all').onclick=()=>chooseLibrary('all');$('#fav').onclick=()=>chooseLibrary('favorites');$('#watched').onclick=()=>chooseLibrary('watched');$('#want').onclick=()=>chooseLibrary('want');function filters(){$('#likes-icon').textContent=extraLibrary==='likes'?'♥':'♡';$('#fav-icon').textContent=onlyFav?'★':'☆';$('#likes').setAttribute('aria-pressed',extraLibrary==='likes');$('#vault').setAttribute('aria-pressed',extraLibrary==='vault');$('#all').setAttribute('aria-pressed',!onlyFav&&!watchFilter&&!extraLibrary);$('#fav').setAttribute('aria-pressed',onlyFav);$('#watched').setAttribute('aria-pressed',watchFilter==='watched');$('#want').setAttribute('aria-pressed',watchFilter==='want');render();}
-try{$('#catalog-filters').open=localStorage.getItem('drama-filters-open')!=='false';}catch{}
-$('#catalog-filters').ontoggle=event=>{if(event.target!==$('#catalog-filters'))return;if(!$('#catalog-filters').open)closeTagPicker();try{localStorage.setItem('drama-filters-open',String($('#catalog-filters').open));}catch{}};
+try{$('#catalog-filters').open=localStorage.getItem('drama-filters-open-v2')==='true';}catch{}
+$('#catalog-filters').ontoggle=event=>{if(event.target!==$('#catalog-filters'))return;if(!$('#catalog-filters').open)closeTagPicker();try{localStorage.setItem('drama-filters-open-v2',String($('#catalog-filters').open));}catch{}};
 restoreBrowseState();syncPlatformLabel();populateTags();filters();refreshCounts();renderProposals();loadAliases();loadCatalog();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){refreshCounts();loadAliases();loadAccount();if(!catalogLoaded)loadCatalog();}});
 
 let account=null,accountEpoch=0,guestFavoritePromptShown=false,emailEnabled=false,emailProvider='resend',authEmailChallenge=null,bindEmailChallenge=null;
