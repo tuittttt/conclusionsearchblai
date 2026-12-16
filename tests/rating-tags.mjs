@@ -50,7 +50,10 @@ vm.runInContext(`{
  $('#source-filter').value='e';
  $('#min-rating').value='3.7';
  const passes=(score,other)=>matchesCatalogFilters({members:[{source:'e',score:score?[score,2]:null},{source:'a',score:[other,2]}]});
- if(!passes(3.8,2)||passes(3.7,5)||passes(3.6,5)||passes(null,5))throw Error('source threshold');
+ if(!passes(3.8,2)||passes(3.7,5)||passes(3.6,5)||!passes(null,5))throw Error('source threshold');
+ $('#hide-unrated').checked=true;
+ if(passes(null,5)||!passes(3.8,2)||passes(3.7,5))throw Error('source threshold with hide unrated');
+ $('#hide-unrated').checked=false;
  $('#min-rating').value='';
  if(!passes(null,5))throw Error('unrated without threshold');
  $('#hide-unrated').checked=true;

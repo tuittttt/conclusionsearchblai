@@ -115,8 +115,7 @@ function matchesCatalogFilters(d){
   if(hideUnrated&&!d.members.some(m=>m.score?.[0]>0))return false;
   if(min&&!d.members.every(m=>!m.score||m.score[0]>=min))return false;
  }
- const requireSourceScore=hideUnrated||$('#min-rating').value!=='';
- return d.members.some(m=>(!source||(m.source===source&&(!requireSourceScore||m.score?.[0]>min)))&&dateMatches(m)&&(!query||recordTags(m).some(t=>norm(t).includes(query)))&&(!selectedTags.length||selectedTags.some(t=>(!t.source||t.source===m.source)&&recordTags(m).some(label=>norm(label).includes(norm(t.tag))))));
+ return d.members.some(m=>(!source||(m.source===source&&(m.score?.[0]>0?m.score[0]>min:!hideUnrated)))&&dateMatches(m)&&(!query||recordTags(m).some(t=>norm(t).includes(query)))&&(!selectedTags.length||selectedTags.some(t=>(!t.source||t.source===m.source)&&recordTags(m).some(label=>norm(label).includes(norm(t.tag))))));
 }
 function matchesSourceDate(d,source,date){return d.members.some(m=>(!source||m.source===source)&&(!date||m.date===date));}
 function scorePreview(d){const short={a:'种花',b:'甜度',c:'喵仔',d:'第七页',e:'短喵'};const rated=d.members.filter(m=>m.score).sort((a,b)=>Number(b.source==='e')-Number(a.source==='e'));return `<div class="score-preview">${rated.length?rated.map(m=>`<span class="score-pill" data-score-source="${m.source}">${short[m.source]} ★ ${m.score[0].toFixed(1)}</span>`).join(''):'<span class="count">暂无评分</span>'}</div>`;}
