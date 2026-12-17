@@ -61,6 +61,7 @@ vm.runInContext(`{
 }`,ctx);
 for(const score of [[4.8,1288],null]){
  ctx.mewOnly={members:[{source:'e',sourceId:'12',originalScore:9.6,score}]};
- assert.match(vm.runInContext('scorePreview(mewOnly)',ctx),/href="https:\/\/www\.shortmew\.cn\/dramas\/12"/);
+ if(!score)assert.doesNotMatch(vm.runInContext('scorePreview(mewOnly)',ctx),/href=/);
+ else assert.match(vm.runInContext('scorePreview(mewOnly)',ctx),/href="https:\/\/www\.shortmew\.cn\/dramas\/12"/);
  assert.equal(vm.runInContext('sourceRows(mewOnly)',ctx),'');
 }

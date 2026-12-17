@@ -120,10 +120,10 @@ function matchesCatalogFilters(d){
 function matchesSourceDate(d,source,date){return d.members.some(m=>(!source||m.source===source)&&(!date||m.date===date));}
 function scorePreview(d){
  const short={a:'种花',b:'甜度',c:'喵仔',d:'第七页',e:'短喵'};
- const pills=d.members.filter(m=>m.score||m.source==='e').sort((a,b)=>Number(b.source==='e')-Number(a.source==='e')).map(m=>{
-  const label=short[m.source]+(m.score?' ★ '+m.score[0].toFixed(1):' · 暂无评分');
+ const pills=d.members.filter(m=>m.score).sort((a,b)=>Number(b.source==='e')-Number(a.source==='e')).map(m=>{
+  const label=short[m.source]+' ★ '+m.score[0].toFixed(1);
   if(m.source==='e'&&/^[1-9][0-9]*$/.test(m.sourceId)){
-   const hint=m.score?'短喵原分 '+m.originalScore+'/10 · '+m.score[1]+' 人评分':'短喵暂无评分';
+   const hint='短喵原分 '+m.originalScore+'/10 · '+m.score[1]+' 人评分';
    return `<a class="score-pill" data-score-source="e" href="https://www.shortmew.cn/dramas/${m.sourceId}" target="_blank" rel="noopener noreferrer" title="${esc(hint)}" aria-label="${esc(label)}，打开短喵剧集详情">${label} ↗</a>`;
   }
   return `<span class="score-pill" data-score-source="${m.source}">${label}</span>`;
