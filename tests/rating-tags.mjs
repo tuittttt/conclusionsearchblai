@@ -61,7 +61,7 @@ vm.runInContext(`{
 }`,ctx);
 for(const score of [[4.8,1288],null]){
  ctx.mewOnly={members:[{source:'e',sourceId:'12',originalScore:9.6,score}]};
- if(!score)assert.doesNotMatch(vm.runInContext('scorePreview(mewOnly)',ctx),/href=/);
- else assert.match(vm.runInContext('scorePreview(mewOnly)',ctx),/href="https:\/\/www\.shortmew\.cn\/dramas\/12"/);
- assert.equal(vm.runInContext('sourceRows(mewOnly)',ctx),'');
+ if(!score)assert.doesNotMatch(vm.runInContext('sourceRows(mewOnly)',ctx),/href=/);
+ else assert.match(vm.runInContext('sourceRows(mewOnly)',ctx),/href="https:\/\/www\.shortmew\.cn\/dramas\/12"/);
+ if(score)assert.match(vm.runInContext('sourceRows(mewOnly)',ctx),/1288 人评分/);
 }
