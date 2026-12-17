@@ -59,3 +59,8 @@ vm.runInContext(`{
  $('#hide-unrated').checked=true;
  if(passes(null,5)||!passes(3,2))throw Error('source unrated');
 }`,ctx);
+for(const score of [[4.8,1288],null]){
+ ctx.mewOnly={members:[{source:'e',sourceId:'12',originalScore:9.6,score}]};
+ assert.match(vm.runInContext('scorePreview(mewOnly)',ctx),/href="https:\/\/www\.shortmew\.cn\/dramas\/12"/);
+ assert.equal(vm.runInContext('sourceRows(mewOnly)',ctx),'');
+}
