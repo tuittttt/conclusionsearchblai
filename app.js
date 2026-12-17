@@ -129,23 +129,18 @@ function scorePreview(d){
 function sourceEntries(d){
  return ['a','b','c','d','e'].flatMap(source=>d.members.filter(m=>m.source===source));
 }
-function sourceLinks(d,m){
+function sourceNameLink(m){
  const mew=m.source==='e',copy=m.source==='b'||m.source==='d';
- if(mew&&(!m.score||!/^[1-9][0-9]*$/.test(m.sourceId)))return '';
+ if(mew&&(!m.score||!/^[1-9][0-9]*$/.test(m.sourceId)))return `<span class="source-name">短喵</span>`;
  const url=mew?'https://www.shortmew.cn/dramas/'+m.sourceId:'/go/'+m.linkKey;
- const count=key=>`<span class="click-count" data-count="${key}">加载次数…</span>`;
- const resources=(m.resources||[]).map((r,i)=>{
-  const key=m.linkKey+'-resource-'+i;
-  return `<div><a data-resource-watch="${d.id}" href="/go/${key}" target="_blank" rel="noopener noreferrer">${esc(r.label)}</a>${count(key)}</div>`;
- }).join('');
- return `<details class="source-links"><summary>查看原站剧集</summary><div class="resource-links"><div><a ${copy?`data-copy="${m.id}"`:''} href="${url}" target="_blank" rel="noopener noreferrer">${copy?'复制原站剧名并打开':'打开'+SOURCE_NAMES[m.source]+' ↗'}</a>${mew?'':count(m.linkKey)}</div>${resources}</div></details>`;
+ return `<a class="source-name" ${copy?`data-copy="${m.id}" title="复制剧名并打开原站"`:''} href="${url}" target="_blank" rel="noopener noreferrer">${SOURCE_NAMES[m.source]}</a>${mew?'':`<span class="click-count" data-count="${m.linkKey}">加载次数…</span>`}`;
 }
 function sourceRows(d){
  return sourceEntries(d).map(m=>{
   const source=m.source;
   const info=source==='e'?(m.score?'原站评分 '+esc(m.originalScore)+'/10':''):'原站收录日期：'+esc(m.date||'未注明');
   const tags=source==='e'?'':recordTags(m).map(t=>`<span class="drama-tag">${esc(t)}</span>`).join('');
-  return `<div class="row" data-row-source="${source}"><div><span class="source-name">${SOURCE_NAMES[source]}</span><div class="count">${esc(m.sourceTitle)}</div>${info?`<div class="count">${info}</div>`:''}${tags?`<div class="drama-tags">${tags}</div>`:''}</div>${m.score?`<div class="score-block"><div class="score">${m.score[0].toFixed(1)} <small>/ 5</small></div><div class="count rating-count">${m.score[1]} 人评分</div></div>`:'<div class="score-block pending">暂无评分</div>'}${sourceLinks(d,m)}</div>`;
+  return `<div class="row" data-row-source="${source}"><div>${sourceNameLink(m)}<div class="count">${esc(m.sourceTitle)}</div>${info?`<div class="count">${info}</div>`:''}${tags?`<div class="drama-tags">${tags}</div>`:''}</div>${m.score?`<div class="score-block"><div class="score">${m.score[0].toFixed(1)} <small>/ 5</small></div><div class="count rating-count">${m.score[1]} 人评分</div></div>`:'<div class="score-block pending">暂无评分</div>'}${source==='b'&&m.resources?.length?`<div class="jump"><a class="link direct-resource" data-resource-watch="${d.id}" href="/go/${m.linkKey}-resource-0" target="_blank" rel="noopener noreferrer">直接打开资源 · ${esc(m.resources[0].label)}</a></div>`:''}${m.resources?.length?`<details class="resource-list"><summary>资源入口（${m.resources.length}）</summary><div class="resource-links">${m.resources.map((r,i)=>`<div><a data-resource-watch="${d.id}" href="/go/${m.linkKey}-resource-${i}" target="_blank" rel="noopener noreferrer">${esc(r.label)}</a><span class="click-count" data-count="${m.linkKey}-resource-${i}">加载次数…</span></div>`).join('')}</div></details>`:''}</div>`;
  }).join('');
 }
 const SOURCE_NAMES={a:'在云的背面种花',b:'甜度满分小剧院',c:'喵仔的剧集库',d:'风停在第七页 · PageVII',e:'短喵'};

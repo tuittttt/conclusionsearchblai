@@ -65,3 +65,8 @@ for(const score of [[4.8,1288],null]){
  else assert.match(vm.runInContext('sourceRows(mewOnly)',ctx),/href="https:\/\/www\.shortmew\.cn\/dramas\/12"/);
  if(score)assert.match(vm.runInContext('sourceRows(mewOnly)',ctx),/1288 人评分/);
 }
+const sourceMarkup=vm.runInContext("sourceRows({id:'g',members:[{id:'a',source:'a',linkKey:'a'},{id:'b',source:'b',linkKey:'b',resources:[{label:'夸克网盘'}]}]})",ctx);
+assert.match(sourceMarkup,/<a class="source-name"[^>]*href="\/go\/a"[^>]*>在云的背面种花<\/a>/);
+assert.match(sourceMarkup,/class="resource-list"><summary>资源入口（1）/);
+assert.match(sourceMarkup,/直接打开资源 · 夸克网盘/);
+assert.doesNotMatch(sourceMarkup,/查看原站剧集/);
