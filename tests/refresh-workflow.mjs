@@ -58,7 +58,7 @@ assert.equal((await (await call('/api/refresh',options)).json()).sources.find(s=
 sql({statements:[{sql:'DELETE FROM refresh_runs'}]});globalThis.fetch=healthyFetch;
 assert.equal((await (await call('/api/refresh',options)).json()).sources.find(s=>s.source==='a').warning,null);assert.equal((await (await call('/api/catalog')).json()).meta.sources.find(s=>s.source==='a').warning,null);
 console.log('PASS: ratings service errors and network failures preserve scores, new titles sync without fabricated ratings, recovery clears warning');
-assert.equal((await call('/go/ceo-c')).headers.get('location'),'https://mztj666.com/?drama=2400');const counts=await (await call('/api/counts')).json();assert.equal(counts.counts['ceo-c'],1);
+assert.equal((await call('/go/ceo-c')).headers.get('location'),'https://mztj666.com/?drama=2400');assert.equal((await call('/api/counts')).status,404);
 r=await call('/source-code.zip');const bytes=new Uint8Array(await r.arrayBuffer());assert.equal(bytes[0],0x50);assert.equal(bytes[1],0x4b);
 const indexedId=(await (await call('/api/catalog')).json()).items.find(r=>r.source==='a').id;sql({statements:[{sql:'UPDATE drama_intros SET description=? WHERE drama_id=?',args:['上次已保存的简介',indexedId]}]});await call('/api/refresh',options);assert.equal(sql({statements:[{sql:'SELECT description FROM drama_intros WHERE drama_id=?',args:[indexedId]}]})[0].results[0].description,'上次已保存的简介','missing new description preserves saved intro');r=await call('/api/drama-intro?id='+indexedId);assert.equal((await r.json()).description,'上次已保存的简介');console.log('PASS: refresh stores intro index atomically, retains previous text when source omits it and serves the saved intro');
 // The fourth source starts without a seed snapshot, then participates in refresh and redirects.
@@ -69,5 +69,5 @@ const pageCatalog=await (await call('/api/catalog')).json();const pageRecord=pag
 globalThis.fetch=async url=>String(url)==='https://www.pagevii.com/api/data'?Response.json({dramas:[]}):priorFetch(url);
 assert.equal((await (await call('/api/refresh',options)).json()).sources.find(s=>s.source==='d').ok,false);assert.equal((await (await call('/api/catalog')).json()).items.filter(r=>r.source==='d').length,1);
 console.log('PASS: fourth source without seed, public catalog/ratings/tags/media/resources, draft and invalid link exclusion, stable redirects, failed update preservation');
-console.log('PASS: authorized same-site refresh, atomic snapshots, failed-source preservation, BG excluded from saved snapshots, immediate repeat refresh, overlap lock and stale-lock recovery, legacy redirect/count, open-source download');
+console.log('PASS: authorized same-site refresh, atomic snapshots, failed-source preservation, BG excluded from saved snapshots, immediate repeat refresh, overlap lock and stale-lock recovery, legacy redirect without counting, open-source download');
 }finally{globalThis.setTimeout=realSetTimeout;globalThis.fetch=originalFetch;fs.rmSync(tmp,{recursive:true,force:true});}

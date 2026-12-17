@@ -38,9 +38,7 @@ let disliked=[],localDisliked=[];try{const v=JSON.parse(localStorage.getItem('dr
 let watchState={},localWatchState={},watchFilter='',watchSaveQueue=Promise.resolve();try{const value=JSON.parse(localStorage.getItem('drama-watchlist')||'{}');if(value&&typeof value==='object'&&!Array.isArray(value))localWatchState=Object.fromEntries(Object.entries(value).filter(([id,status])=>/^[A-Za-z0-9_-]{1,200}$/.test(id)&&['watched','want'].includes(status)));watchState={...localWatchState};personal=copyPersonal(localPersonal);noteDrafts.clear();}catch{}
 function groupWatchStatus(d){return d.members.some(m=>watchState[m.id]==='watched')?'watched':d.members.some(m=>watchState[m.id]==='want')?'want':null;}
 function watchButtons(d){const status=groupWatchStatus(d);return `<div class="watch-actions"><button type="button" data-watch="watched" data-watch-group="${d.id}" aria-pressed="${status==='watched'}">${status==='watched'?'✓ 已看':'已看'}</button><button type="button" data-watch="want" data-watch-group="${d.id}" aria-pressed="${status==='want'}">${status==='want'?'✓ 想看':'想看'}</button><button type="button" data-id="${d.id}" aria-pressed="${d.members.some(m=>saved.includes(m.id))}">${d.members.some(m=>saved.includes(m.id))?'已收藏':'收藏'}</button></div>`;}
-let onlyFav=false,counts=null,countsLoaded=false,proposals=[],threshold=2,aliasLoaded=false;
-function paintCounts(){document.querySelectorAll('[data-count]').forEach(e=>{e.textContent=counts===null?(countsLoaded?'次数暂不可用':'加载次数…'):(counts[e.dataset.count]||0)+' 次点击';});}
-async function refreshCounts(){try{const r=await fetch('/api/counts',{cache:'no-store'});if(!r.ok)throw Error();counts=(await r.json()).counts;}catch{counts=null;}countsLoaded=true;paintCounts();}
+let onlyFav=false,proposals=[],threshold=2,aliasLoaded=false;
 function groupedCatalog(){
  const parent=new Map(data.map(d=>[d.id,d.id]));
  function find(id){while(parent.get(id)!==id)id=parent.get(id);return id;}
@@ -133,14 +131,14 @@ function sourceNameLink(m){
  const mew=m.source==='e',copy=m.source==='b'||m.source==='d';
  if(mew&&(!m.score||!/^[1-9][0-9]*$/.test(m.sourceId)))return `<span class="source-name">短喵</span>`;
  const url=mew?'https://www.shortmew.cn/dramas/'+m.sourceId:'/go/'+m.linkKey;
- return `<a class="source-name" ${copy?`data-copy="${m.id}" title="复制剧名并打开原站"`:''} href="${url}" target="_blank" rel="noopener noreferrer">${SOURCE_NAMES[m.source]}</a>${mew?'':`<span class="click-count" data-count="${m.linkKey}">加载次数…</span>`}`;
+ return `<a class="source-name" ${copy?`data-copy="${m.id}" title="复制剧名并打开原站"`:''} href="${url}" target="_blank" rel="noopener noreferrer">${SOURCE_NAMES[m.source]}</a>`;
 }
 function sourceRows(d){
  return sourceEntries(d).map(m=>{
   const source=m.source;
   const info=source==='e'?(m.score?'原站评分 '+esc(m.originalScore)+'/10':''):'原站收录日期：'+esc(m.date||'未注明');
   const tags=source==='e'?'':recordTags(m).map(t=>`<span class="drama-tag">${esc(t)}</span>`).join('');
-  return `<div class="row" data-row-source="${source}"><div>${sourceNameLink(m)}<div class="count">${esc(m.sourceTitle)}</div>${info?`<div class="count">${info}</div>`:''}${tags?`<div class="drama-tags">${tags}</div>`:''}</div>${m.score?`<div class="score-block"><div class="score">${m.score[0].toFixed(1)} <small>/ 5</small></div><div class="count rating-count">${m.score[1]} 人评分</div></div>`:'<div class="score-block pending">暂无评分</div>'}${source==='b'&&m.resources?.length?`<div class="jump"><a class="link direct-resource" data-resource-watch="${d.id}" href="/go/${m.linkKey}-resource-0" target="_blank" rel="noopener noreferrer">直接打开资源 · ${esc(m.resources[0].label)}</a></div>`:''}${m.resources?.length?`<details class="resource-list"><summary>资源入口（${m.resources.length}）</summary><div class="resource-links">${m.resources.map((r,i)=>`<div><a data-resource-watch="${d.id}" href="/go/${m.linkKey}-resource-${i}" target="_blank" rel="noopener noreferrer">${esc(r.label)}</a><span class="click-count" data-count="${m.linkKey}-resource-${i}">加载次数…</span></div>`).join('')}</div></details>`:''}</div>`;
+  return `<div class="row" data-row-source="${source}"><div>${sourceNameLink(m)}<div class="count">${esc(m.sourceTitle)}</div>${info?`<div class="count">${info}</div>`:''}${tags?`<div class="drama-tags">${tags}</div>`:''}</div>${m.score?`<div class="score-block"><div class="score">${m.score[0].toFixed(1)} <small>/ 5</small></div><div class="count rating-count">${m.score[1]} 人评分</div></div>`:'<div class="score-block pending">暂无评分</div>'}${source==='b'&&m.resources?.length?`<div class="jump"><a class="link direct-resource" data-resource-watch="${d.id}" href="/go/${m.linkKey}-resource-0" target="_blank" rel="noopener noreferrer">直接打开资源 · ${esc(m.resources[0].label)}</a></div>`:''}${m.resources?.length?`<details class="resource-list"><summary>资源入口（${m.resources.length}）</summary><div class="resource-links">${m.resources.map((r,i)=>`<div><a data-resource-watch="${d.id}" href="/go/${m.linkKey}-resource-${i}" target="_blank" rel="noopener noreferrer">${esc(r.label)}</a></div>`).join('')}</div></details>`:''}</div>`;
  }).join('');
 }
 const SOURCE_NAMES={a:'在云的背面种花',b:'甜度满分小剧院',c:'喵仔的剧集库',d:'风停在第七页 · PageVII',e:'短喵'};
@@ -209,7 +207,7 @@ function render(){
  if(!catalogLoaded)$('#catalog-summary').textContent=catalogLoading?'正在加载网站目录…':'网站目录暂未加载，当前仅显示个人剧集。';
  bindPersonalButtons(groups);
  document.querySelectorAll('[data-personal-flag]').forEach(b=>b.onclick=()=>{const group=groups.find(g=>g.id===b.dataset.flagGroup),flag=b.dataset.personalFlag;updatePersonal({operation:flag,ids:group.members.map(m=>m.id),value:flag==='following'?!groupFollowing(group):!groupFlag(group,flag)},b);});
- document.querySelectorAll('[data-cover]').forEach(img=>setupCover(img,groups.find(d=>d.id===img.dataset.cover)));paintCounts();
+ document.querySelectorAll('[data-cover]').forEach(img=>setupCover(img,groups.find(d=>d.id===img.dataset.cover)));
  document.querySelectorAll('[data-watch]').forEach(b=>b.onclick=()=>toggleWatchStatus(groups.find(d=>d.id===b.dataset.watchGroup),b.dataset.watch,b));
  document.querySelectorAll('[data-dislike]').forEach(b=>b.onclick=()=>toggleDislike(groups.find(d=>d.id===b.dataset.dislike),b));
  document.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>toggleFavorite(groups.find(d=>d.id===b.dataset.id),b));
@@ -305,7 +303,7 @@ $('#q').oninput=()=>{page=1;render();};$('#source-filter').onchange=()=>{populat
 $('#likes').onclick=()=>chooseLibrary('likes');$('#vault').onclick=()=>chooseLibrary('vault');$('#all').onclick=()=>chooseLibrary('all');$('#fav').onclick=()=>chooseLibrary('favorites');$('#watched').onclick=()=>chooseLibrary('watched');$('#want').onclick=()=>chooseLibrary('want');function filters(){$('#likes-icon').textContent=extraLibrary==='likes'?'♥':'♡';$('#fav-icon').textContent=onlyFav?'★':'☆';$('#likes').setAttribute('aria-pressed',extraLibrary==='likes');$('#vault').setAttribute('aria-pressed',extraLibrary==='vault');$('#all').setAttribute('aria-pressed',!onlyFav&&!watchFilter&&!extraLibrary);$('#fav').setAttribute('aria-pressed',onlyFav);$('#watched').setAttribute('aria-pressed',watchFilter==='watched');$('#want').setAttribute('aria-pressed',watchFilter==='want');render();}
 try{$('#catalog-filters').open=localStorage.getItem('drama-filters-open-v2')==='true';}catch{}
 $('#catalog-filters').ontoggle=event=>{if(event.target!==$('#catalog-filters'))return;if(!$('#catalog-filters').open)closeTagPicker();try{localStorage.setItem('drama-filters-open-v2',String($('#catalog-filters').open));}catch{}};
-restoreBrowseState();syncPlatformLabel();populateTags();filters();refreshCounts();renderProposals();loadAliases();loadCatalog();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){refreshCounts();loadAliases();loadAccount();if(!catalogLoaded)loadCatalog();}});
+restoreBrowseState();syncPlatformLabel();populateTags();filters();renderProposals();loadAliases();loadCatalog();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){loadAliases();loadAccount();if(!catalogLoaded)loadCatalog();}});
 
 let account=null,accountEpoch=0,guestFavoritePromptShown=false,emailEnabled=false,emailProvider='resend',authEmailChallenge=null,bindEmailChallenge=null;
 let localSaved=saved.slice();try{guestFavoritePromptShown=localStorage.getItem('drama-no-login-prompt')==='true';}catch{}
