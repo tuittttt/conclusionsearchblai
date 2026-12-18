@@ -70,3 +70,15 @@ assert.match(sourceMarkup,/<a class="source-name"[^>]*href="\/go\/a"[^>]*>在云
 assert.match(sourceMarkup,/class="resource-list"><summary>资源入口（1）/);
 assert.match(sourceMarkup,/直接打开资源 · 夸克网盘/);
 assert.doesNotMatch(sourceMarkup,/查看原站剧集/);
+await vm.runInContext(`(async()=>{
+ const m={id:'follow-test',en:'',title:'测试',aliases:[],source:'a',flowerUpdate:'更至70集',date:'2026-12-17'};
+ data=[m];personal.following=[m.id];watchState[m.id]='want';
+ const g={id:m.id,members:[m]};
+ if(!hasFollowUpdate(g))throw Error('missing update');
+ $('#display-mode').value='compact';
+ render();
+ if(!hasFollowUpdate(g))throw Error('list read notification');
+ toggleDrama(m.id);
+ await personalQueue;
+ if(groupFollowing(g)||groupWatchStatus(g)!=='want'||hasFollowUpdate(g))throw Error('not moved to unwatched');
+})()`,ctx);
