@@ -10,3 +10,12 @@ assert.deepEqual(rows.map(r=>r.score),[[4.5,2],[4.9,21],[4.1,5],null]);
 rows=await normalizeFlower(raw,null,'now',previous);assert.deepEqual(rows.map(r=>r.score),[[3,2],[4.9,21],[4.1,5],null]);
 rows=await normalizeFlower({items:[{title:raw.items[2].title}]},{ready:true,stale:false,reviews:[]},'now',previous);assert.equal(rows[0].score,null);
 console.log('PASS: stale upstream ratings remain usable, catalog summary fallback, previous score preservation, unrated titles and healthy empty reviews');
+const first={id:785,title:'更新样例 Example',date:'2026-12-01'};
+const newer={...first,update:true,update_note:'更至70集',date:'2026-12-17'};
+for(const items of [[first,newer],[newer,first]]){
+ const merged=await normalizeFlower({items},{ready:true,dramas:[{id:785,count:5,sum:20}]},'now');
+ assert.equal(merged.length,1);
+ assert.equal(merged[0].flowerUpdate,'更至70集');
+ assert.deepEqual(merged[0].score,[4,5]);
+ assert.equal(merged[0].date,newer.date);
+}

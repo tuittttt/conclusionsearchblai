@@ -20,6 +20,18 @@ let savedIntroBackup=null;
 async function readSavedIntroBackup(env){if(!savedIntroBackup)savedIntroBackup=(async()=>{if(!env.ASSETS)return {};const response=await env.ASSETS.fetch(new Request('https://conclusionsearchblai.dpdns.org/saved-drama-intros-v1.json'));if(!response.ok)throw Error('介绍备份暂不可用');const value=await response.json();return value.records||{};})();try{return await savedIntroBackup;}catch(error){savedIntroBackup=null;throw error;}}
 async function dramaIntro(env,ids){if(!Array.isArray(ids)||!ids.length||ids.length>20||ids.some(id=>typeof id!=='string'||!/^[A-Za-z0-9_-]{1,200}$/.test(id)))return null;let rows=[],dbFailed=false;try{rows=(await env.DB.prepare('SELECT drama_id AS id,source,title,description FROM drama_intros WHERE drama_id IN ('+ids.map(()=>'?').join(',')+')').bind(...ids).all()).results;}catch{dbFailed=true;}const records=new Map(rows.map(r=>[r.id,r]));let backup={};if(ids.some(id=>!records.get(id)?.description)){try{backup=await readSavedIntroBackup(env);}catch{if(dbFailed)throw Error('保存的介绍暂时无法读取');}}for(const id of ids){const saved=records.get(id),old=backup[id];if(!saved&&old)records.set(id,old);else if(saved&&!saved.description&&old?.description)records.set(id,{...saved,description:old.description});}const ordered=ids.map(id=>records.get(id)).filter(Boolean).sort((a,b)=>a.source.localeCompare(b.source));if(!ordered.length){if(dbFailed)throw Error('保存的介绍暂时无法读取');return null;}const found=ordered.find(r=>flowerIntroText(r.description))||ordered[0];return {id:found.id,source:found.source,title:found.title,description:flowerIntroText(found.description)};}
 async function flowerIntro(env,id){return dramaIntro(env,[id]);}
+function uniqueFlowerRows(rows){
+ const groups=new Map();
+ for(const row of rows){
+  const prior=groups.get(row.id);
+  if(!prior){groups.set(row.id,row);continue;}
+  const newer=(row.date||'')>(prior.date||'')||(row.date===prior.date&&row.flowerUpdate&&!prior.flowerUpdate);
+  const [current,older]=newer?[row,prior]:[prior,row];
+  groups.set(row.id,{...current,score:current.score||older.score,description:current.description||older.description,
+   resources:current.resources?.length?current.resources:older.resources});
+ }
+ return [...groups.values()];
+}
 async function normalizeFlower(raw,reviews,fetchedAt,previous=[],tagData=null){
  if(!Array.isArray(raw.items))throw Error('目录格式不正确');
  const ratingsReady=(Array.isArray(reviews?.reviews)||Array.isArray(reviews?.dramas))&&reviews.ready;
@@ -32,12 +44,12 @@ async function normalizeFlower(raw,reviews,fetchedAt,previous=[],tagData=null){
  const ratingKey=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]/gu,''),catalogKeys=raw.items.filter(x=>x.title).map(x=>ratingKey(x.title)),ratingEntries=[...scores].map(([key,value])=>({key:ratingKey(key),value}));
  const summaryScores=new Map((ratingsReady&&Array.isArray(reviews.dramas)?reviews.dramas:[]).map(r=>[String(r.id),scoreValue(Number(r.sum)/Number(r.count),r.count)]));
  const matchedScores=new Map();for(const title of catalogKeys){const exact=ratingEntries.filter(r=>r.key===title);if(exact.length===1){matchedScores.set(title,exact[0].value);continue;}if(exact.length)continue;const candidates=ratingEntries.filter(r=>r.key.length>=4&&title.startsWith(r.key)&&catalogKeys.filter(t=>t.startsWith(r.key)).length===1&&ratingEntries.filter(other=>other.key.startsWith(r.key)).length===1);if(candidates.length===1)matchedScores.set(title,candidates[0].value);}
- return Promise.all(raw.items.filter(x=>x.title).map(async (x,sourceOrder)=>{
+ return uniqueFlowerRows(await Promise.all(raw.items.filter(x=>x.title).map(async (x,sourceOrder)=>{
   const names=displayNames(x.title),legacy=keyName(names.en)===keyName("The CEO's Manservant")?'ceo':keyName(names.en)===keyName('Signed By My Dangerous Agent')?'agent':null;
   const stable=String(x.image||'').match(/[a-f0-9]{8}-[a-f0-9-]{27,}/i)?.[0]||(await digest(x.title)).slice(0,24);
   const id=legacy||'a-'+stable,s=matchedScores.get(ratingKey(x.title));
-  return {id,...names,source:'a',sourceId:String(x.title),sourceTitle:x.title,description:flowerIntroText(x.description),date:x.date||null,sortAt:preciseTime(x.updated_at)||preciseTime(x.added_at),sourceOrder,type:'AI剧',tags:cleanTags(tagsReady?(tagMap.get(keyName(x.title))||[]):(previousTags.get(keyName(x.title))||[])),cover:safeURL(x.thumbnail||x.image,SOURCE_URLS.a),score:(summaryScores.has(String(x.id))?summaryScores.get(String(x.id)):(s?scoreValue(s[0]/s[1],s[1]):null))||flowerSummaryScore(x.rating)||((!ratingsReady||reviews.stale)?previousScores.get(keyName(x.title)):null)||(!ratingsReady?flowerBackupScores.get(keyName(x.title)):null)||null,url:SOURCE_URLS.a+'drama.html?title='+encodeURIComponent(x.title)+'&drama='+encodeURIComponent(x.title),linkKey:(legacy||id)+'-a',resources:Object.entries(x.links||{}).map(([label,url])=>({label,url:safeURL(url)})).filter(r=>r.url),fetchedAt};
- }));
+  return {id,...names,source:'a',...(x.update?{flowerUpdate:String(x.update_note||'').trim()||'有更新'}:{}),sourceId:String(x.title),sourceTitle:x.title,description:flowerIntroText(x.description),date:x.date||null,sortAt:preciseTime(x.updated_at)||preciseTime(x.added_at),sourceOrder,type:'AI剧',tags:cleanTags(tagsReady?(tagMap.get(keyName(x.title))||[]):(previousTags.get(keyName(x.title))||[])),cover:safeURL(x.thumbnail||x.image,SOURCE_URLS.a),score:(summaryScores.has(String(x.id))?summaryScores.get(String(x.id)):(s?scoreValue(s[0]/s[1],s[1]):null))||flowerSummaryScore(x.rating)||((!ratingsReady||reviews.stale)?previousScores.get(keyName(x.title)):null)||(!ratingsReady?flowerBackupScores.get(keyName(x.title)):null)||null,url:SOURCE_URLS.a+'drama.html?title='+encodeURIComponent(x.title)+'&drama='+encodeURIComponent(x.title),linkKey:(legacy||id)+'-a',resources:Object.entries(x.links||{}).map(([label,url])=>({label,url:safeURL(url)})).filter(r=>r.url),fetchedAt};
+ })));
 }
 function isSweetLGBT(record){const labels=cleanTags(record.tags).map(t=>t.normalize('NFKC').toUpperCase().replace(/\s/g,''));return !labels.some(t=>['BG','OBG'].includes(t))&&labels.some(t=>['OBL','OGL','BL','GL','LGBT','LGBT+','LGBTQ','LGBTQ+','LGBTQIA+'].includes(t));}
 function normalizeSweet(raw,fetchedAt,ratings=null,previous=[]){
@@ -142,6 +154,7 @@ async function getCatalog(env,force=false){
  snapshots.d.records=snapshots.d.records.filter(r=>r.audience==='bl'||(!r.audience&&legacyPageBL.has(String(r.sourceId))));
  // Stored snapshots may still contain the retired WorkBuddy address.
  for(const r of snapshots.b?.records||[]){r.url=SOURCE_URLS.b;r.cover=SOURCE_URLS.b+'posters/'+String(r.sourceId).replace(/[^A-Za-z0-9_-]/g,'_')+'.webp';}
+ snapshots.a.records=uniqueFlowerRows(snapshots.a.records);
  const items=matchCatalog(snapshots),groups=new Set(items.map(r=>r.autoGroup));
  const pages=await shortMewPages(env);if(pages.length)snapshots.e=attachShortMew(items,pages);
  const value={items,meta:{sourceRecordCount:items.length,dramaCount:groups.size,sources:['a','b','c','d',...(snapshots.e?['e']:[])].map(source=>({source,name:SOURCE_NAMES[source],count:snapshots[source]?.records.length||0,successAt:snapshots[source]?.successAt||null,sourceUpdatedAt:snapshots[source]?.sourceUpdatedAt||null,warning:snapshots[source]?.error?.match(/^(评分暂不可用|标签暂不可用)/)?snapshots[source].error:null,error:snapshots[source]?.error?.match(/^(评分暂不可用|标签暂不可用)/)?null:(snapshots[source]?.error||null)})),schedule:null}};
