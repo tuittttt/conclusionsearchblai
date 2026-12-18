@@ -85,7 +85,7 @@ function showPoster(img){
   preload.src=full;
  }
 }
-$('#poster-viewer').onclick=e=>{if(e.target!==$('#poster-large'))$('#poster-viewer').close();};
+$('#poster-viewer').onclick=event=>event.currentTarget.close();
 $('#poster-viewer').addEventListener('close',()=>{
  $('#poster-large').removeAttribute('src');
  setPageScrollLock('poster',false);
