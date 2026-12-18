@@ -50,8 +50,64 @@ function groupedCatalog(){
  const groups=new Map();for(const d of data){const root=find(d.id);if(!groups.has(root))groups.set(root,[]);groups.get(root).push(d);}
  return [...groups.values()].map(members=>{const ids=new Set(members.map(d=>d.id));const first=members[0];const names=members.flatMap(d=>[d.title,d.en,...d.aliases]);for(const p of proposals)if(p.approved&&p.kind==='alias'&&ids.has(p.left_id))names.push(p.alias_name);const aliases=[...new Set(names)].filter(n=>norm(n)!==norm(first.title)&&norm(n)!==norm(first.en));return {...first,members,aliases};}).concat((personal.custom||[]).map(r=>{const record={...r,manual:true,source:'personal',en:'',aliases:[],tags:[],resources:[],sortAt:Number.isSafeInteger(r.addedAt)&&r.addedAt>0?r.addedAt:0};return {...record,members:[record]};}));
 }
-function coverCandidates(d){return ['a','b','c','d','e'].flatMap(k=>(d.members||[d]).filter(m=>m.source===k).map(m=>m.cover)).filter(Boolean);}
-function setupCover(img,d){const urls=coverCandidates(d);const placeholder=img.parentElement?.querySelector('.cover-placeholder');let cursor=0;const next=()=>{img.style.opacity='0';if(placeholder)placeholder.hidden=false;if(cursor>=urls.length){img.hidden=true;img.removeAttribute('src');return;}img.hidden=false;const url=urls[cursor++];img.crossOrigin=url.startsWith('https://mztj666.com/')?'anonymous':null;img.src=url;};img.onerror=next;img.onload=()=>{img.hidden=false;img.style.opacity='1';if(placeholder)placeholder.hidden=true;};next();}
+function coverCandidates(d){
+ const urls=[];
+ for(const source of ['a','b','c','d','e'])for(const m of d.members||[d]){
+  if(m.source!==source||!m.cover)continue;
+  if(source==='a'&&m.cover.startsWith('https://aishort.cloudofflowers.com/covers/')){
+   const path=m.cover.slice('https://aishort.cloudofflowers.com'.length);
+   for(const host of [flowerHost,...flowerHosts])urls.push('https://'+host+path);
+  }else urls.push(m.cover);
+ }
+ return [...new Set(urls)];
+}
+const coverObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+ for(const {target,isIntersecting} of entries)if(isIntersecting){
+  coverObserver.unobserve(target);
+  target.startCover?.();
+ }
+},{rootMargin:'300px'}):null;
+const loadedCovers=new Map();
+function setupCover(img,d){
+ const urls=coverCandidates(d),key=urls.join('|');
+ const placeholder=img.parentElement?.querySelector('.cover-placeholder');
+ const retry=img.parentElement?.querySelector('.cover-retry');
+ let cursor=0,timer,attempt=0,reload=false;
+ function next(){
+  if(img.isConnected===false)return;
+  if(timer)clearTimeout(timer);
+  const token=++attempt;
+  img.style.opacity='0';
+  if(placeholder){placeholder.hidden=false;placeholder.textContent=urls.length?'加载中…':'暂无封面';}
+  if(cursor>=urls.length){
+   img.hidden=true;img.removeAttribute('src');
+   if(!urls.length||!retry)return;
+   if(!reload&&coverObserver){reload=true;cursor=0;timer=setTimeout(next,1800);return;}
+   placeholder.hidden=true;
+   retry.hidden=false;
+   retry.onclick=()=>{retry.hidden=true;cursor=0;reload=true;next();};
+   return;
+  }
+  const original=urls[cursor++];
+  const url=reload?original+(original.includes('?')?'&':'?')+'coverRetry='+Date.now():loadedCovers.get(original)||original;
+  img.hidden=false;
+  img.crossOrigin=url.startsWith('https://mztj666.com/')?'anonymous':null;
+  img.onerror=()=>{if(token===attempt){loadedCovers.delete(original);next();}};
+  img.onload=()=>{
+   if(token!==attempt)return;
+   if(timer)clearTimeout(timer);
+   if(reload)loadedCovers.set(original,url);
+   img.style.opacity='1';if(placeholder)placeholder.hidden=true;
+  };
+  if(coverObserver)timer=setTimeout(img.onerror,10000);
+  img.src=url;
+ }
+ if(coverObserver&&urls.length){
+  img.hidden=false;img.style.opacity='0';img.loading='eager';
+  placeholder.textContent='加载中…';
+  img.startCover=next;coverObserver.observe(img);
+ }else next();
+}
 const selectedTags=[];
 function populateDates(){const source=$('#source-filter').value;const dates=[...new Set(data.filter(r=>!source||r.source===source).map(r=>r.date).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')))].sort().reverse();$('#date-options').innerHTML=dates.map(d=>`<option value="${d}"></option>`).join('');const end=$('#date-end'),selected=end.value;end.innerHTML='<option value="same">同一天</option><option value="">至今</option>'+[...new Set([...dates,...(/^\d{4}-\d{2}-\d{2}$/.test(selected)?[selected]:[])])].sort().reverse().map(d=>`<option value="${d}">${d}</option>`).join('');end.value=selected;}
 let calendarYear,calendarMonth,calendarTarget='start';
@@ -207,7 +263,7 @@ function flowerUpdateBadge(d){
  const record=d.members.find(m=>m.source==='a'&&m.flowerUpdate);
  return record?`<span class="flower-update${hasFollowUpdate(d)?' has-update':''}" title="种花更新 · ${esc(record.date||'')}">${esc(record.flowerUpdate)}</span>`:'';
 }
-function dramaCard(d,compact){const resourcesHidden=$('#display-mode').value==='summary'&&!expandedCards.has(d.id);compact=groupFlag(d,'folded')||collapsedCards.has(d.id)||(compact&&!expandedCards.has(d.id));const names=[...new Set(sourceEntries(d).map(m=>SOURCE_NAMES[m.source]))],isDisliked=d.members.some(m=>disliked.includes(m.id)),isVault=Number.isFinite(vaultRank(d));return `<article class="card${compact?' compact-card':''}${isDisliked?' disliked-card':''}${isVault?' vault-card':''}">${isDisliked?dislikeStamp(d.id):''}${isVault?vaultStamp(d.id):''}${groupFollowing(d)?'<span class="following-stamp" aria-label="追更">追更</span>':''}${heartButton(d)}${extraLibrary==='vault'?`<div class="vault-number">典藏 № ${vaultGroups().findIndex(g=>g.id===d.id)+1}</div>`:''}<div class="top" data-expand-card="${d.id}">${d.manual?'':`<div class="cover-column"><div class="cover"><span class="cover-placeholder">暂无封面</span><img loading="lazy" data-cover="${d.id}" alt="${esc(d.title)}封面" referrerpolicy="no-referrer" decoding="async" hidden></div>${platformBadges(d)}</div>`}<div class="drama-info"><h2 role="button" tabindex="0" data-card-toggle="${d.id}" aria-expanded="${!compact&&!resourcesHidden}">${esc(d.title)}${flowerUpdateBadge(d)}</h2>${compact?'':`<div class="en">${esc(d.en)}</div>${aliasPreview(d)}${d.manual?'':`<div class="cover-proposal-links">${[['alias','别名'],['merge','合并'],['split','拆分']].map(([kind,label])=>`<button type="button" data-suggest="${d.id}" data-suggest-kind="${kind}">${label}</button>`).join('<span aria-hidden="true">｜</span>')}</div>`}`}${d.manual?`<div class="manual-origin">手动添加 · 仅自己可见<span class="manual-added-date">添加日期：${esc(d.date||'未记录')}</span></div>`:scorePreview(d)}<div class="drama-controls">${watchButtons(d)}</div>${compact?'':`<div class="card-actions"><button type="button" data-vault="${d.id}" aria-pressed="${Number.isFinite(vaultRank(d))}">${Number.isFinite(vaultRank(d))?'已典藏':'典藏该剧'}</button><button data-dislike="${d.id}" aria-pressed="${d.members.some(m=>disliked.includes(m.id))}">${d.members.some(m=>disliked.includes(m.id))?'已狠踩':'狠踩'}</button><button type="button" data-personal-flag="following" data-flag-group="${d.id}" aria-pressed="${groupFollowing(d)}">${groupFollowing(d)?'取消追更':'蹲后续'}</button>${d.manual?`<button type="button" data-edit-manual="${d.id}">修改剧名</button><button type="button" class="delete-manual-button" data-delete-manual="${d.id}">删除</button>`:''}</div>${proposalsFor(d)}`}</div></div><div class="card-note-tools">${notesCard(d)}<div class="card-secondary-links"><button type="button" data-personal-flag="folded" data-flag-group="${d.id}" aria-pressed="${groupFlag(d,'folded')}">${groupFlag(d,'folded')?'取消折叠':'折叠该剧'}</button>${introEntry(d)?'<span aria-hidden="true">｜</span>'+introEntry(d):''}</div></div>${compact||d.manual||!names.length?'':`<details class="source-details" ${resourcesHidden?'':'open'}><summary>来源：${esc(names.join(' · '))}</summary><div class="rows">${sourceRows(d)}</div></details>`}${vaultOrdering(d)}</article>`;}
+function dramaCard(d,compact){const resourcesHidden=$('#display-mode').value==='summary'&&!expandedCards.has(d.id);compact=groupFlag(d,'folded')||collapsedCards.has(d.id)||(compact&&!expandedCards.has(d.id));const names=[...new Set(sourceEntries(d).map(m=>SOURCE_NAMES[m.source]))],isDisliked=d.members.some(m=>disliked.includes(m.id)),isVault=Number.isFinite(vaultRank(d));return `<article class="card${compact?' compact-card':''}${isDisliked?' disliked-card':''}${isVault?' vault-card':''}">${isDisliked?dislikeStamp(d.id):''}${isVault?vaultStamp(d.id):''}${groupFollowing(d)?'<span class="following-stamp" aria-label="追更">追更</span>':''}${heartButton(d)}${extraLibrary==='vault'?`<div class="vault-number">典藏 № ${vaultGroups().findIndex(g=>g.id===d.id)+1}</div>`:''}<div class="top" data-expand-card="${d.id}">${d.manual?'':`<div class="cover-column"><div class="cover"><span class="cover-placeholder">暂无封面</span><button type="button" class="cover-retry" hidden>重试封面</button><img loading="lazy" data-cover="${d.id}" alt="${esc(d.title)}封面" referrerpolicy="no-referrer" decoding="async" hidden></div>${platformBadges(d)}</div>`}<div class="drama-info"><h2 role="button" tabindex="0" data-card-toggle="${d.id}" aria-expanded="${!compact&&!resourcesHidden}">${esc(d.title)}${flowerUpdateBadge(d)}</h2>${compact?'':`<div class="en">${esc(d.en)}</div>${aliasPreview(d)}${d.manual?'':`<div class="cover-proposal-links">${[['alias','别名'],['merge','合并'],['split','拆分']].map(([kind,label])=>`<button type="button" data-suggest="${d.id}" data-suggest-kind="${kind}">${label}</button>`).join('<span aria-hidden="true">｜</span>')}</div>`}`}${d.manual?`<div class="manual-origin">手动添加 · 仅自己可见<span class="manual-added-date">添加日期：${esc(d.date||'未记录')}</span></div>`:scorePreview(d)}<div class="drama-controls">${watchButtons(d)}</div>${compact?'':`<div class="card-actions"><button type="button" data-vault="${d.id}" aria-pressed="${Number.isFinite(vaultRank(d))}">${Number.isFinite(vaultRank(d))?'已典藏':'典藏该剧'}</button><button data-dislike="${d.id}" aria-pressed="${d.members.some(m=>disliked.includes(m.id))}">${d.members.some(m=>disliked.includes(m.id))?'已狠踩':'狠踩'}</button><button type="button" data-personal-flag="following" data-flag-group="${d.id}" aria-pressed="${groupFollowing(d)}">${groupFollowing(d)?'取消追更':'蹲后续'}</button>${d.manual?`<button type="button" data-edit-manual="${d.id}">修改剧名</button><button type="button" class="delete-manual-button" data-delete-manual="${d.id}">删除</button>`:''}</div>${proposalsFor(d)}`}</div></div><div class="card-note-tools">${notesCard(d)}<div class="card-secondary-links"><button type="button" data-personal-flag="folded" data-flag-group="${d.id}" aria-pressed="${groupFlag(d,'folded')}">${groupFlag(d,'folded')?'取消折叠':'折叠该剧'}</button>${introEntry(d)?'<span aria-hidden="true">｜</span>'+introEntry(d):''}</div></div>${compact||d.manual||!names.length?'':`<details class="source-details" ${resourcesHidden?'':'open'}><summary>来源：${esc(names.join(' · '))}</summary><div class="rows">${sourceRows(d)}</div></details>`}${vaultOrdering(d)}</article>`;}
 function toggleDrama(id){
  const opening=$('#display-mode').value==='summary'?!expandedCards.has(id):collapsedCards.has(id)||($('#display-mode').value==='compact'&&!expandedCards.has(id));
  if(opening)acknowledgeExpansion(groupedCatalog().find(g=>g.id===id));
@@ -265,6 +321,7 @@ function render(){
  if(!catalogLoaded)$('#catalog-summary').textContent=catalogLoading?'正在加载网站目录…':'网站目录暂未加载，当前仅显示个人剧集。';
  bindPersonalButtons(groups);
  document.querySelectorAll('[data-personal-flag]').forEach(b=>b.onclick=()=>{const group=groups.find(g=>g.id===b.dataset.flagGroup),flag=b.dataset.personalFlag;updatePersonal({operation:flag,ids:group.members.map(m=>m.id),value:flag==='following'?!groupFollowing(group):!groupFlag(group,flag)},b);});
+ coverObserver?.disconnect();
  document.querySelectorAll('[data-cover]').forEach(img=>setupCover(img,groups.find(d=>d.id===img.dataset.cover)));
  document.querySelectorAll('[data-watch]').forEach(b=>b.onclick=()=>toggleWatchStatus(groups.find(d=>d.id===b.dataset.watchGroup),b.dataset.watch,b));
  document.querySelectorAll('[data-dislike]').forEach(b=>b.onclick=()=>toggleDislike(groups.find(d=>d.id===b.dataset.dislike),b));

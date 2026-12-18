@@ -10,3 +10,17 @@ elements['#date-filter'].value='2026-11-22';elements['#date-end'].value='2026-11
 console.log('PASS: visible lazy-load frame, a/b/c fallback, placeholder state, source-specific date filtering, descending dates and clearing');
 
 ctx.setupCover(img,{members:[{source:'c',cover:'https://mztj666.com/posters_tn/test.jpg'},{source:'d',cover:'https://www.pagevii.com/api/media?key=test'}]});assert.equal(img.crossOrigin,'anonymous');img.onerror();assert.equal(img.crossOrigin,null,'clear CORS mode for sources that do not advertise CORS');assert.ok(img.src.startsWith('https://www.pagevii.com/'));
+const flower={source:'a',cover:'https://aishort.cloudofflowers.com/covers/example.webp'};
+const retry={hidden:true};
+img.parentElement.querySelector=selector=>selector==='.cover-retry'?retry:placeholder;
+ctx.setupCover(img,flower);
+for(const h of ['cn.cloudsflowers.com','www.cloudsflowers.com','cloudsflowers.com','aishort.cloudofflowers.com']){
+ assert.equal(img.src,'https://'+h+'/covers/example.webp');
+ img.onerror();
+}
+assert.equal(retry.hidden,false);
+retry.onclick();
+assert.match(img.src,/coverRetry=/);
+img.onload();
+assert.equal(img.style.opacity,'1');
+assert.equal(retry.hidden,true);
