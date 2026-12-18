@@ -68,7 +68,31 @@ const coverObserver=typeof IntersectionObserver==='function'?new IntersectionObs
  }
 },{rootMargin:'300px'}):null;
 const loadedCovers=new Map();
+function showPoster(img){
+ if(!img.naturalWidth)return;
+ const viewer=$('#poster-viewer'),large=$('#poster-large');
+ const src=img.currentSrc||img.src;
+ large.alt=img.alt;
+ large.crossOrigin=img.crossOrigin;
+ large.src=src;
+ viewer.showModal();
+ setPageScrollLock('poster',true);
+ const full=src.replace(/\.thumb\.webp(?=\?|$)/,'');
+ if(full!==src){
+  const preload=new Image();
+  preload.referrerPolicy='no-referrer';
+  preload.onload=()=>{if(viewer.open&&large.src===src)large.src=full};
+  preload.src=full;
+ }
+}
+$('#poster-viewer').onclick=e=>{if(e.target!==$('#poster-large'))$('#poster-viewer').close();};
+$('#poster-viewer').addEventListener('close',()=>{
+ $('#poster-large').removeAttribute('src');
+ setPageScrollLock('poster',false);
+});
 function setupCover(img,d){
+ img.onclick=e=>{e.stopPropagation();showPoster(img)};
+ img.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showPoster(img)}};
  const urls=coverCandidates(d),key=urls.join('|');
  const placeholder=img.parentElement?.querySelector('.cover-placeholder');
  const retry=img.parentElement?.querySelector('.cover-retry');
@@ -263,7 +287,7 @@ function flowerUpdateBadge(d){
  const record=d.members.find(m=>m.source==='a'&&m.flowerUpdate);
  return record?`<span class="flower-update${hasFollowUpdate(d)?' has-update':''}" title="种花更新 · ${esc(record.date||'')}">${esc(record.flowerUpdate)}</span>`:'';
 }
-function dramaCard(d,compact){const resourcesHidden=$('#display-mode').value==='summary'&&!expandedCards.has(d.id);compact=groupFlag(d,'folded')||collapsedCards.has(d.id)||(compact&&!expandedCards.has(d.id));const names=[...new Set(sourceEntries(d).map(m=>SOURCE_NAMES[m.source]))],isDisliked=d.members.some(m=>disliked.includes(m.id)),isVault=Number.isFinite(vaultRank(d));return `<article class="card${compact?' compact-card':''}${isDisliked?' disliked-card':''}${isVault?' vault-card':''}">${isDisliked?dislikeStamp(d.id):''}${isVault?vaultStamp(d.id):''}${groupFollowing(d)?'<span class="following-stamp" aria-label="追更">追更</span>':''}${heartButton(d)}${extraLibrary==='vault'?`<div class="vault-number">典藏 № ${vaultGroups().findIndex(g=>g.id===d.id)+1}</div>`:''}<div class="top" data-expand-card="${d.id}">${d.manual?'':`<div class="cover-column"><div class="cover"><span class="cover-placeholder">暂无封面</span><button type="button" class="cover-retry" hidden>重试封面</button><img loading="lazy" data-cover="${d.id}" alt="${esc(d.title)}封面" referrerpolicy="no-referrer" decoding="async" hidden></div>${platformBadges(d)}</div>`}<div class="drama-info"><h2 role="button" tabindex="0" data-card-toggle="${d.id}" aria-expanded="${!compact&&!resourcesHidden}">${esc(d.title)}${flowerUpdateBadge(d)}</h2>${compact?'':`<div class="en">${esc(d.en)}</div>${aliasPreview(d)}${d.manual?'':`<div class="cover-proposal-links">${[['alias','别名'],['merge','合并'],['split','拆分']].map(([kind,label])=>`<button type="button" data-suggest="${d.id}" data-suggest-kind="${kind}">${label}</button>`).join('<span aria-hidden="true">｜</span>')}</div>`}`}${d.manual?`<div class="manual-origin">手动添加 · 仅自己可见<span class="manual-added-date">添加日期：${esc(d.date||'未记录')}</span></div>`:scorePreview(d)}<div class="drama-controls">${watchButtons(d)}</div>${compact?'':`<div class="card-actions"><button type="button" data-vault="${d.id}" aria-pressed="${Number.isFinite(vaultRank(d))}">${Number.isFinite(vaultRank(d))?'已典藏':'典藏该剧'}</button><button data-dislike="${d.id}" aria-pressed="${d.members.some(m=>disliked.includes(m.id))}">${d.members.some(m=>disliked.includes(m.id))?'已狠踩':'狠踩'}</button><button type="button" data-personal-flag="following" data-flag-group="${d.id}" aria-pressed="${groupFollowing(d)}">${groupFollowing(d)?'取消追更':'蹲后续'}</button>${d.manual?`<button type="button" data-edit-manual="${d.id}">修改剧名</button><button type="button" class="delete-manual-button" data-delete-manual="${d.id}">删除</button>`:''}</div>${proposalsFor(d)}`}</div></div><div class="card-note-tools">${notesCard(d)}<div class="card-secondary-links"><button type="button" data-personal-flag="folded" data-flag-group="${d.id}" aria-pressed="${groupFlag(d,'folded')}">${groupFlag(d,'folded')?'取消折叠':'折叠该剧'}</button>${introEntry(d)?'<span aria-hidden="true">｜</span>'+introEntry(d):''}</div></div>${compact||d.manual||!names.length?'':`<details class="source-details" ${resourcesHidden?'':'open'}><summary>来源：${esc(names.join(' · '))}</summary><div class="rows">${sourceRows(d)}</div></details>`}${vaultOrdering(d)}</article>`;}
+function dramaCard(d,compact){const resourcesHidden=$('#display-mode').value==='summary'&&!expandedCards.has(d.id);compact=groupFlag(d,'folded')||collapsedCards.has(d.id)||(compact&&!expandedCards.has(d.id));const names=[...new Set(sourceEntries(d).map(m=>SOURCE_NAMES[m.source]))],isDisliked=d.members.some(m=>disliked.includes(m.id)),isVault=Number.isFinite(vaultRank(d));return `<article class="card${compact?' compact-card':''}${isDisliked?' disliked-card':''}${isVault?' vault-card':''}">${isDisliked?dislikeStamp(d.id):''}${isVault?vaultStamp(d.id):''}${groupFollowing(d)?'<span class="following-stamp" aria-label="追更">追更</span>':''}${heartButton(d)}${extraLibrary==='vault'?`<div class="vault-number">典藏 № ${vaultGroups().findIndex(g=>g.id===d.id)+1}</div>`:''}<div class="top" data-expand-card="${d.id}">${d.manual?'':`<div class="cover-column"><div class="cover"><span class="cover-placeholder">暂无封面</span><button type="button" class="cover-retry" hidden>重试封面</button><img role="button" tabindex="0" aria-haspopup="dialog" title="查看大图" loading="lazy" data-cover="${d.id}" alt="${esc(d.title)}封面" referrerpolicy="no-referrer" decoding="async" hidden></div>${platformBadges(d)}</div>`}<div class="drama-info"><h2 role="button" tabindex="0" data-card-toggle="${d.id}" aria-expanded="${!compact&&!resourcesHidden}">${esc(d.title)}${flowerUpdateBadge(d)}</h2>${compact?'':`<div class="en">${esc(d.en)}</div>${aliasPreview(d)}${d.manual?'':`<div class="cover-proposal-links">${[['alias','别名'],['merge','合并'],['split','拆分']].map(([kind,label])=>`<button type="button" data-suggest="${d.id}" data-suggest-kind="${kind}">${label}</button>`).join('<span aria-hidden="true">｜</span>')}</div>`}`}${d.manual?`<div class="manual-origin">手动添加 · 仅自己可见<span class="manual-added-date">添加日期：${esc(d.date||'未记录')}</span></div>`:scorePreview(d)}<div class="drama-controls">${watchButtons(d)}</div>${compact?'':`<div class="card-actions"><button type="button" data-vault="${d.id}" aria-pressed="${Number.isFinite(vaultRank(d))}">${Number.isFinite(vaultRank(d))?'已典藏':'典藏该剧'}</button><button data-dislike="${d.id}" aria-pressed="${d.members.some(m=>disliked.includes(m.id))}">${d.members.some(m=>disliked.includes(m.id))?'已狠踩':'狠踩'}</button><button type="button" data-personal-flag="following" data-flag-group="${d.id}" aria-pressed="${groupFollowing(d)}">${groupFollowing(d)?'取消追更':'蹲后续'}</button>${d.manual?`<button type="button" data-edit-manual="${d.id}">修改剧名</button><button type="button" class="delete-manual-button" data-delete-manual="${d.id}">删除</button>`:''}</div>${proposalsFor(d)}`}</div></div><div class="card-note-tools">${notesCard(d)}<div class="card-secondary-links"><button type="button" data-personal-flag="folded" data-flag-group="${d.id}" aria-pressed="${groupFlag(d,'folded')}">${groupFlag(d,'folded')?'取消折叠':'折叠该剧'}</button>${introEntry(d)?'<span aria-hidden="true">｜</span>'+introEntry(d):''}</div></div>${compact||d.manual||!names.length?'':`<details class="source-details" ${resourcesHidden?'':'open'}><summary>来源：${esc(names.join(' · '))}</summary><div class="rows">${sourceRows(d)}</div></details>`}${vaultOrdering(d)}</article>`;}
 function toggleDrama(id){
  const opening=$('#display-mode').value==='summary'?!expandedCards.has(id):collapsedCards.has(id)||($('#display-mode').value==='compact'&&!expandedCards.has(id));
  if(opening)acknowledgeExpansion(groupedCatalog().find(g=>g.id===id));
