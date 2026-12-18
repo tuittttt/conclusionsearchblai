@@ -127,10 +127,33 @@ function scorePreview(d){
 function sourceEntries(d){
  return ['a','b','c','d','e'].flatMap(source=>d.members.filter(m=>m.source===source));
 }
+const flowerHosts=['aishort.cloudofflowers.com','cloudsflowers.com','www.cloudsflowers.com','cn.cloudsflowers.com'];
+let flowerHost=flowerHosts[0];
+function setupFlowerHost(){
+ const picker=$('#flower-host'),home=$('.source-entrances a[data-source="a"]');
+ picker.innerHTML=flowerHosts.map(h=>`<option value="${h}">${h}</option>`).join('');
+ function apply(host){
+  flowerHost=flowerHosts.includes(host)?host:flowerHosts[0];
+  picker.value=flowerHost;
+  home.href=flowerHost===flowerHosts[0]?'/go/source-a':'https://'+flowerHost+'/';
+ }
+ let saved;
+ try{saved=localStorage.getItem('flower-host')}catch{}
+ apply(saved);
+ picker.onchange=()=>{
+  apply(picker.value);
+  try{localStorage.setItem('flower-host',flowerHost)}catch{}
+  render();
+ };
+}
 function sourceNameLink(m){
  const mew=m.source==='e',copy=m.source==='b'||m.source==='d';
  if(mew&&(!m.score||!/^[1-9][0-9]*$/.test(m.sourceId)))return `<span class="source-name">短喵</span>`;
- const url=mew?'https://www.shortmew.cn/dramas/'+m.sourceId:'/go/'+m.linkKey;
+ let url=mew?'https://www.shortmew.cn/dramas/'+m.sourceId:'/go/'+m.linkKey;
+ if(m.source==='a'&&flowerHost!==flowerHosts[0]){
+  const title=encodeURIComponent(m.sourceTitle);
+  url='https://'+flowerHost+'/drama.html?title='+title+'&amp;drama='+title;
+ }
  return `<a class="source-name" ${copy?`data-copy="${m.id}" title="复制剧名并打开原站"`:''} href="${url}" target="_blank" rel="noopener noreferrer">${SOURCE_NAMES[m.source]}</a>`;
 }
 function sourceRows(d){
@@ -303,7 +326,7 @@ $('#q').oninput=()=>{page=1;render();};$('#source-filter').onchange=()=>{populat
 $('#likes').onclick=()=>chooseLibrary('likes');$('#vault').onclick=()=>chooseLibrary('vault');$('#all').onclick=()=>chooseLibrary('all');$('#fav').onclick=()=>chooseLibrary('favorites');$('#watched').onclick=()=>chooseLibrary('watched');$('#want').onclick=()=>chooseLibrary('want');function filters(){$('#likes-icon').textContent=extraLibrary==='likes'?'♥':'♡';$('#fav-icon').textContent=onlyFav?'★':'☆';$('#likes').setAttribute('aria-pressed',extraLibrary==='likes');$('#vault').setAttribute('aria-pressed',extraLibrary==='vault');$('#all').setAttribute('aria-pressed',!onlyFav&&!watchFilter&&!extraLibrary);$('#fav').setAttribute('aria-pressed',onlyFav);$('#watched').setAttribute('aria-pressed',watchFilter==='watched');$('#want').setAttribute('aria-pressed',watchFilter==='want');render();}
 try{$('#catalog-filters').open=localStorage.getItem('drama-filters-open-v2')==='true';}catch{}
 $('#catalog-filters').ontoggle=event=>{if(event.target!==$('#catalog-filters'))return;if(!$('#catalog-filters').open)closeTagPicker();try{localStorage.setItem('drama-filters-open-v2',String($('#catalog-filters').open));}catch{}};
-restoreBrowseState();syncPlatformLabel();populateTags();filters();renderProposals();loadAliases();loadCatalog();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){loadAliases();loadAccount();if(!catalogLoaded)loadCatalog();}});
+setupFlowerHost();restoreBrowseState();syncPlatformLabel();populateTags();filters();renderProposals();loadAliases();loadCatalog();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){loadAliases();loadAccount();if(!catalogLoaded)loadCatalog();}});
 
 let account=null,accountEpoch=0,guestFavoritePromptShown=false,emailEnabled=false,emailProvider='resend',authEmailChallenge=null,bindEmailChallenge=null;
 let localSaved=saved.slice();try{guestFavoritePromptShown=localStorage.getItem('drama-no-login-prompt')==='true';}catch{}
