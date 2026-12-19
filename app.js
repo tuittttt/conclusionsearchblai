@@ -190,9 +190,9 @@ function matchesCatalogFilters(d){
  const source=$('#source-filter').value,query=norm($('#tag-filter').value),min=Number($('#min-rating').value)||0;
  if($('#date-filter').value&&$('#date-end').value&&$('#date-end').value!=='same'&&$('#date-filter').value>$('#date-end').value)return false;
  const hideUnrated=$('#hide-unrated').checked;
- if(!source){
-  if(hideUnrated&&!d.members.some(m=>m.score?.[0]>0))return false;
-  if(min&&!d.members.every(m=>!m.score||m.score[0]>=min))return false;
+ if(!source&&(min||hideUnrated)){
+  const rated=d.members.filter(m=>!m.versionOnly&&m.score?.[0]>0);
+  if(rated.length ? !rated.some(m=>m.score[0]>min) : hideUnrated)return false;
  }
  return d.members.some(m=>!m.versionOnly&&(!source||(m.source===source&&(m.score?.[0]>0?m.score[0]>min:!hideUnrated)))&&dateMatches(m)&&(!query||recordTags(m).some(t=>norm(t).includes(query)))&&(!selectedTags.length||selectedTags.some(t=>(!t.source||t.source===m.source)&&recordTags(m).some(label=>norm(label).includes(norm(t.tag))))));
 }
@@ -323,7 +323,7 @@ function renderAppliedFilters(){
  const source=$('#source-filter').value,min=$('#min-rating').value;
  const sites={a:'种花',b:'甜度',c:'喵仔',d:'第七页',e:'短喵'};
  if(source)add('source-filter',sites[source]);
- if(min)add('min-rating',`评分 ${source?'>':'≥'} ${min}`);
+ if(min)add('min-rating',`评分 > ${min}`);
  const start=$('#date-filter').value,end=$('#date-end').value;
  if(start)add('date-filter',start+(end==='same'||end===start?'':end?' 至 '+end:' 至今'));
  chosenPlatforms().forEach((name,i)=>add('platform:'+i,name));
