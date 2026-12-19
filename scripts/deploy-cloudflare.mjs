@@ -10,4 +10,4 @@ if(!config.d1_databases[0].database_id){
  config.d1_databases[0].database_id=database.uuid||database.id;fs.writeFileSync('wrangler.jsonc',JSON.stringify(config,null,2)+'\n');
 }
 run(['d1','migrations','apply','DB','--remote']);
-console.log('Cloudflare Worker 和数据库已就绪；普通 Cron 每6小时更新，不调用 AI。');
+console.log('Cloudflare Worker 和数据库已就绪；普通 Cron 按北京时间每天 11:30、15:30、19:00、22:30 更新，不调用 AI。');

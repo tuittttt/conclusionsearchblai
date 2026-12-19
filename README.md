@@ -51,7 +51,7 @@ node tests/alias-workflow.mjs
 3. Wrangler 会自动创建 D1，部署脚本随后执行数据库迁移。等整个流程成功后再打开网址。
 4. 第一次打开网站时，点击「手动更新数据」检查四站状态。
 
-此 GitHub 版本部署到你自己的 Cloudflare 后，会启用普通 Cron，按北京时间 00:00、06:00、12:00、18:00 直接执行同步代码，不调用 AI、不需要 AI API key。Cloudflare 资源仍受其套餐配额限制。
+此 GitHub 版本部署到你自己的 Cloudflare 后，会启用普通 Cron，按北京时间 11:30、15:30、19:00、22:30 直接执行同步代码，不调用 AI、不需要 AI API key。Cloudflare 资源仍受其套餐配额限制。
 
 本地也可执行 `npm install`、`npx wrangler login`、`npm run build`、`npm run deploy`。
 
