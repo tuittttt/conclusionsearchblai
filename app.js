@@ -48,7 +48,8 @@ function groupedCatalog(){
  const autoRoots=new Map();for(const d of data){const group=d.autoGroup||d.id;if(autoRoots.has(group))unite(autoRoots.get(group),d.id);else autoRoots.set(group,d.id);}
  for(const p of proposals.filter(p=>p.approved&&p.kind==='merge'))unite(p.left_id,p.right_id);
  const groups=new Map();for(const d of data){const root=find(d.id);if(!groups.has(root))groups.set(root,[]);groups.get(root).push(d);}
- return [...groups.values()].map(members=>{const ids=new Set(members.map(d=>d.id));const first=members[0];const names=members.flatMap(d=>[d.title,d.en,...d.aliases]);for(const p of proposals)if(p.approved&&p.kind==='alias'&&ids.has(p.left_id))names.push(p.alias_name);const aliases=[...new Set(names)].filter(n=>norm(n)!==norm(first.title)&&norm(n)!==norm(first.en));return {...first,members,aliases};}).concat((personal.custom||[]).map(r=>{const record={...r,manual:true,source:'personal',en:'',aliases:[],tags:[],resources:[],sortAt:Number.isSafeInteger(r.addedAt)&&r.addedAt>0?r.addedAt:0};return {...record,members:[record]};}));
+ return [...groups.values()].map(members=>{const ids=new Set(members.map(d=>d.id));const first=members[0];const names=members.flatMap(d=>[d.title,d.en,...d.aliases]);for(const p of proposals)if(p.approved&&p.kind==='alias'&&ids.has(p.left_id))names.push(p.alias_name);const aliases=[...new Set(names)].filter(n=>norm(n)!==norm(first.title)&&norm(n)!==norm(first.en));const prior=members.flatMap(m=>(m.versionIds||[]).map(id=>({...m,id,versionOnly:true,score:null,pageUpdate:null,resources:[],url:null,cover:null})));
+ return {...first,members:members.concat(prior),aliases};}).concat((personal.custom||[]).map(r=>{const record={...r,manual:true,source:'personal',en:'',aliases:[],tags:[],resources:[],sortAt:Number.isSafeInteger(r.addedAt)&&r.addedAt>0?r.addedAt:0};return {...record,members:[record]};}));
 }
 function coverCandidates(d){
  const urls=[];
@@ -193,19 +194,25 @@ function matchesCatalogFilters(d){
   if(hideUnrated&&!d.members.some(m=>m.score?.[0]>0))return false;
   if(min&&!d.members.every(m=>!m.score||m.score[0]>=min))return false;
  }
- return d.members.some(m=>(!source||(m.source===source&&(m.score?.[0]>0?m.score[0]>min:!hideUnrated)))&&dateMatches(m)&&(!query||recordTags(m).some(t=>norm(t).includes(query)))&&(!selectedTags.length||selectedTags.some(t=>(!t.source||t.source===m.source)&&recordTags(m).some(label=>norm(label).includes(norm(t.tag))))));
+ return d.members.some(m=>!m.versionOnly&&(!source||(m.source===source&&(m.score?.[0]>0?m.score[0]>min:!hideUnrated)))&&dateMatches(m)&&(!query||recordTags(m).some(t=>norm(t).includes(query)))&&(!selectedTags.length||selectedTags.some(t=>(!t.source||t.source===m.source)&&recordTags(m).some(label=>norm(label).includes(norm(t.tag))))));
 }
-function matchesSourceDate(d,source,date){return d.members.some(m=>(!source||m.source===source)&&(!date||m.date===date));}
+function matchesSourceDate(d,source,date){return d.members.some(m=>!m.versionOnly&&(!source||m.source===source)&&(!date||m.date===date));}
+const pageReadMemory=new Set();
+function pageReadKey(m){return 'page-read:'+(account?.id||'guest')+':'+m.pageUpdate+':'+m.date;}
+function pageUnread(m){
+ if(!m.pageUpdate||pageReadMemory.has(pageReadKey(m)))return false;
+ try{return localStorage.getItem(pageReadKey(m))!=='1';}catch{return true;}
+}
 function scorePreview(d){
  const short={a:'种花',b:'甜度',c:'喵仔',d:'第七页',e:'短喵'};
- const pills=d.members.filter(m=>m.score).sort((a,b)=>Number(b.source==='e')-Number(a.source==='e')).map(m=>{
-  const label=short[m.source]+' ★ '+m.score[0].toFixed(1);
-  return `<span class="score-pill" data-score-source="${m.source}">${label}</span>`;
+ const pills=d.members.filter(m=>m.score||m.pageUpdate).sort((a,b)=>Number(b.source==='e')-Number(a.source==='e')).map(m=>{
+  const label=short[m.source]+(m.score?' ★ '+m.score[0].toFixed(1):' 暂无评分')+(m.pageUpdate?' · 已更新':'');
+  return `<span class="score-pill" data-score-source="${m.source}"${pageUnread(m)?' data-page-unread="true"':''}>${label}</span>`;
  });
  return `<div class="score-preview">${pills.join('')||'<span class="count">暂无评分</span>'}</div>`;
 }
 function sourceEntries(d){
- return ['a','b','c','d','e'].flatMap(source=>d.members.filter(m=>m.source===source));
+ return ['a','b','c','d','e'].flatMap(source=>d.members.filter(m=>!m.versionOnly&&m.source===source));
 }
 const flowerHosts=['cn.cloudsflowers.com','www.cloudsflowers.com','cloudsflowers.com','aishort.cloudofflowers.com'];
 let flowerHost=flowerHosts[0];
@@ -263,18 +270,30 @@ const pendingReads=new Set(),openReads=new Set();
 function updateVersion(record){return JSON.stringify([record.date,record.sortAt,record.flowerUpdate]);}
 function updateKey(record){return 'flower-read:'+ (account?.id||'guest')+':'+record.id;}
 function rememberCurrentUpdates(ids){
+ for(const r of data)if(r.pageUpdate&&ids.includes(r.id)){
+  pageReadMemory.add(pageReadKey(r));
+  try{localStorage.setItem(pageReadKey(r),'1');}catch{}
+ }
  for(const r of data)if(r.flowerUpdate&&ids.includes(r.id)){
   try{localStorage.setItem(updateKey(r),updateVersion(r));}catch{}
  }
 }
 function hasFollowUpdate(group){
  return group.members.some(r=>{
+  if(r.pageUpdate)return groupFollowing(group)&&pageUnread(r);
   if(!r.flowerUpdate||!groupFollowing(group))return false;
   try{return localStorage.getItem(updateKey(r))!==updateVersion(r);}catch{return true;}
  });
 }
 function acknowledgeExpansion(group){
- if(!group||groupFlag(group,'folded')||pendingReads.has(group.id)||!hasFollowUpdate(group))return;
+ if(!group||groupFlag(group,'folded')||pendingReads.has(group.id))return;
+ const followed=hasFollowUpdate(group);
+ for(const record of group.members.filter(pageUnread)){
+  const key=pageReadKey(record);
+  pageReadMemory.add(key);
+  try{localStorage.setItem(key,'1');}catch{}
+ }
+ if(!followed)return;
  const ids=group.members.map(m=>m.id);
  pendingReads.add(group.id);
  if(watchFilter==='want'&&$('#want-kind').value==='following')openReads.add(group.id);
@@ -356,6 +375,7 @@ function render(){
   if(!summary.parentElement.open){
    expandedCards.add(id);
    acknowledgeExpansion(groups.find(g=>g.id===id));
+   summary.closest('.card').querySelectorAll('[data-page-unread]').forEach(el=>el.removeAttribute('data-page-unread'));
   }else if(openReads.delete(id))render();
  });
  document.querySelectorAll('[data-card-toggle]').forEach(b=>b.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();toggleDrama(b.dataset.cardToggle)}});

@@ -82,3 +82,12 @@ await vm.runInContext(`(async()=>{
  await personalQueue;
  if(groupFollowing(g)||groupWatchStatus(g)!=='want'||hasFollowUpdate(g))throw Error('not moved to unwatched');
 })()`,ctx);
+vm.runInContext(`{
+ const row={id:'d-first',source:'d',pageUpdate:'v2',score:[4.5,5],date:'2026-12-17'};
+ const group={id:row.id,members:[row]};
+ if(!scorePreview(group).includes('data-page-unread'))throw Error('missing red dot');
+ acknowledgeExpansion(group);
+ if(scorePreview(group).includes('data-page-unread'))throw Error('dot not cleared');
+ row.pageUpdate='v3';
+ if(!pageUnread(row))throw Error('new version should alert again');
+}`,ctx);
