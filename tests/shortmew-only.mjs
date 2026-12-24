@@ -1,0 +1,18 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+const attach=vm.runInNewContext(fs.readFileSync('worker/catalog.js','utf8')+'\nattachShortMew',{URL});
+const base={title:'测试剧集',aliases:[],autoGroup:'a-1',date:'2026-11-10'};
+const row=[1,'测试剧集','','TikTok',8,3];
+const other=[2,'独家剧集','','TikTok',0,0,'2026-11-12 10:00:00'];
+const items=[base];
+attach(items,[{rows:[row,other,['2',...other.slice(1)]]}]);
+assert.equal(items.length,3);
+assert.equal(items[1].autoGroup,base.autoGroup);
+assert.equal(items[2].autoGroup,'e-2');
+assert.equal(items[2].date,'2026-11-12');
+assert.equal(items[2].url,'https://www.shortmew.cn/dramas/2');
+const ambiguous=[base];
+attach(ambiguous,[{rows:[row,[3,...row.slice(1)]]}]);
+assert.equal(ambiguous.length,3);
+assert.equal(new Set(ambiguous.map(m=>m.autoGroup)).size,3);

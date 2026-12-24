@@ -64,8 +64,8 @@ vm.runInContext(`{
 }`,ctx);
 for(const score of [[4.8,1288],null]){
  ctx.mewOnly={members:[{source:'e',sourceId:'12',originalScore:9.6,score}]};
- if(!score)assert.doesNotMatch(vm.runInContext('sourceRows(mewOnly)',ctx),/href=/);
- else assert.match(vm.runInContext('sourceRows(mewOnly)',ctx),/href="https:\/\/www\.shortmew\.cn\/dramas\/12"/);
+ if(!score)assert.doesNotMatch(vm.runInContext('sourceNameLink(mewOnly.members[0],false)',ctx),/href=/);
+ assert.match(vm.runInContext('sourceRows(mewOnly)',ctx),/href="https:\/\/www\.shortmew\.cn\/dramas\/12"/);
  if(score)assert.match(vm.runInContext('sourceRows(mewOnly)',ctx),/1288 人评分/);
 }
 const sourceMarkup=vm.runInContext("sourceRows({id:'g',members:[{id:'a',source:'a',linkKey:'a'},{id:'b',source:'b',linkKey:'b',resources:[{label:'夸克网盘'}]}]})",ctx);

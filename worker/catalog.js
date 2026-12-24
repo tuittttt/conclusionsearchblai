@@ -126,29 +126,35 @@ function matchCatalog(snapshots){
 }
 // Keep the existing library and its group IDs independent of rating-only sources.
 function attachShortMew(items,pages){
- const index=new Map(),byId=new Map(),matches=new Map();
+ const index=new Map(),byId=new Map(),matches=new Map(),records=[];
  function keys(r){return [r.en,r.title,...r.aliases].map(keyName).filter(k=>k.length>=3);}
  for(const r of items)for(const k of keys(r)){
   if(!index.has(k))index.set(k,new Map());
   index.get(k).set(r.autoGroup,r);
  }
- for(const page of pages)for(const row of page.rows)byId.set(row[0],row);
- for(const [id,title,en,platform,score,count] of byId.values()){
+ for(const page of pages)for(const row of page.rows)if(/^[1-9]\d*$/.test(row[0]))byId.set(String(row[0]),row);
+ for(const [id,title,en,platform,score,count,created] of byId.values()){
   const names=displayNames(title,en),english=keyName(en);
   const candidates=new Map();
   for(const k of keys(names))for(const [group,r] of index.get(k)||[]){
    if(english&&r.en&&keyName(r.en)!==english)continue;
    candidates.set(group,r);
   }
-  if(candidates.size!==1)continue;
-  const [[autoGroup,r]]=candidates;
+  const r=candidates.size===1?[...candidates.values()][0]:null;
+  const autoGroup='e-'+id;
+  const date=String(created||'').match(/^\d{4}-\d{2}-\d{2}/)?.[0]||'';
   const record={id:'e-'+id,source:'e',sourceId:String(id),sourceTitle:title,...names,autoGroup,
    score:scoreValue(score/2,count),originalScore:score,platform,tags:cleanTags(platform),type:'',
-   date:r.date,sortAt:r.sortAt,sourceOrder:r.sourceOrder,resources:[],cover:null,
-   linkKey:'e-'+id+'-e',url:SOURCE_URLS.e+'?q='+encodeURIComponent(names.aliases[0]||title)};
-  matches.set(autoGroup,matches.has(autoGroup)?null:record);
+   date,resources:[],cover:null,
+   linkKey:'e-'+id+'-e',url:SOURCE_URLS.e+'dramas/'+id};
+  // Keep ambiguous titles independent, including multiple ShortMew IDs for one match.
+  if(r)matches.set(r.autoGroup,matches.has(r.autoGroup)?null:{record,r});
+  records.push(record);
  }
- const records=[...matches.values()].filter(Boolean);
+ for(const match of matches.values())if(match){
+  const {record,r}=match;
+  Object.assign(record,{autoGroup:r.autoGroup,date:r.date,sortAt:r.sortAt,sourceOrder:r.sourceOrder});
+ }
  items.push(...records);
  return {records,successAt:pages.map(p=>p.at).sort()[0],warning:'评分与平台分批同步，时间为最早一批'};
 }
@@ -165,7 +171,7 @@ async function syncShortMew(env){
  const load=async n=>{
   const raw=await fetchSource(SOURCE_URLS.e+'api/data?view=browse&page='+n,false,{},9000);
   if(!raw.browse?.total||!raw.dramas?.length||raw.dramas.some(x=>!x.id||!x.title||!('score' in x)))throw Error('ShortMew 目录异常');
-  const rows=raw.dramas.filter(x=>!x.hiddenFromPublic).map(x=>[x.id,x.title,x.englishTitle,x.platform,x.score,x.reviewCount]);
+  const rows=raw.dramas.filter(x=>!x.hiddenFromPublic).map(x=>[x.id,x.title,x.englishTitle,x.platform,x.score,x.reviewCount,x.createdAt]);
   return {rows,at:new Date().toISOString(),total:raw.browse.total};
  };
  const first=await load(1),last=Math.ceil(first.total/20);
@@ -193,8 +199,9 @@ async function getCatalog(env,force=false){
  // Stored snapshots may still contain the retired WorkBuddy address.
  for(const r of snapshots.b?.records||[]){r.url=SOURCE_URLS.b;r.cover=SOURCE_URLS.b+'posters/'+String(r.sourceId).replace(/[^A-Za-z0-9_-]/g,'_')+'.webp';}
  snapshots.a.records=uniqueFlowerRows(snapshots.a.records);
- const items=matchCatalog(snapshots),groups=new Set(items.map(r=>r.autoGroup));
+ const items=matchCatalog(snapshots);
  const pages=await shortMewPages(env);if(pages.length)snapshots.e=attachShortMew(items,pages);
+ const groups=new Set(items.map(r=>r.autoGroup));
  const value={items,meta:{sourceRecordCount:items.length,dramaCount:groups.size,sources:['a','b','c','d',...(snapshots.e?['e']:[])].map(source=>({source,name:SOURCE_NAMES[source],count:snapshots[source]?.records.length||0,successAt:snapshots[source]?.successAt||null,sourceUpdatedAt:snapshots[source]?.sourceUpdatedAt||null,warning:snapshots[source]?.error?.match(/^(评分暂不可用|标签暂不可用)/)?snapshots[source].error:null,error:snapshots[source]?.error?.match(/^(评分暂不可用|标签暂不可用)/)?null:(snapshots[source]?.error||null)})),schedule:null}};
  liveCatalogCache={time:Date.now(),value};return value;
 }
