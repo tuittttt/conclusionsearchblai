@@ -362,6 +362,8 @@ function render(){
  const pageSize=[12,24,48,96].includes(Number($('#page-size').value))?Number($('#page-size').value):24;const total=items.length,pages=Math.max(1,Math.ceil(total/pageSize));page=Math.min(page,pages);$('#catalog-summary').textContent=`${total} 部剧集 · ${catalogMeta?.sourceRecordCount||0} 条来源记录 · 第 ${page}/${pages} 页`;for(const suffix of ['','-top']){
  const label=$('#page-label'+suffix),start=Math.max(1,Math.min(page-1,pages-2));
  label.innerHTML=Array.from({length:Math.min(3,pages)},(_,i)=>`<button type="button" data-page="${start+i}" ${start+i===page?'aria-current="page"':''}>${start+i}</button>`).join('');
+ if(start+2<pages)label.innerHTML+=(start+3<pages?'<i>…</i>':'')+`<button class="lastnum" data-page="${pages}">${pages}</button>`;
+ label.closest?.('nav')?.classList.remove('editing');
  $('#first-page'+suffix).disabled=page===1;
  $('#page-total'+suffix).textContent='/ '+pages;
  $('#jump-page'+suffix).max=String(pages);$('#jump-page'+suffix).value=String(page);$('#previous-page'+suffix).disabled=page<=1;$('#next-page'+suffix).disabled=page>=pages;}items=items.slice((page-1)*pageSize,page*pageSize);
@@ -480,6 +482,10 @@ $('#open-date-calendar').onclick=openDateCalendar;$('#close-date-calendar').oncl
 function submitPageJump(event,input){event.preventDefault();const requested=Number(input.value),maximum=Number(input.max)||1;if(!Number.isInteger(requested)||requested<1||requested>maximum)return;page=requested;render();$('#catalog-summary').scrollIntoView({block:'start'});}
 function goPage(n){page=n;render();$('#catalog-summary').scrollIntoView({block:'start'});}
 for(const suffix of ['','-top']){
+ const nav=$('#first-page'+suffix).closest?.('nav'),input=$('#jump-page'+suffix);
+ if(nav)nav.querySelector('.open-jump').onclick=()=>{nav.classList.add('editing');input.focus();input.select()};
+ if(nav)nav.querySelector('.cancel-jump').onclick=()=>nav.classList.remove('editing');
+ input.onkeydown=e=>{if(e.key==='Escape'&&nav)nav.classList.remove('editing')};
  $('#first-page'+suffix).onclick=()=>goPage(1);
  $('#previous-page'+suffix).onclick=()=>goPage(page-1);
  $('#next-page'+suffix).onclick=()=>goPage(page+1);
