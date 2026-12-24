@@ -362,7 +362,10 @@ function render(){
  const pageSize=[12,24,48,96].includes(Number($('#page-size').value))?Number($('#page-size').value):24;const total=items.length,pages=Math.max(1,Math.ceil(total/pageSize));page=Math.min(page,pages);$('#catalog-summary').textContent=`${total} 部剧集 · ${catalogMeta?.sourceRecordCount||0} 条来源记录 · 第 ${page}/${pages} 页`;for(const suffix of ['','-top']){
  const label=$('#page-label'+suffix),start=Math.max(1,Math.min(page-1,pages-2));
  label.innerHTML=Array.from({length:Math.min(3,pages)},(_,i)=>`<button type="button" data-page="${start+i}" ${start+i===page?'aria-current="page"':''}>${start+i}</button>`).join('');
- if(start+2<pages)label.innerHTML+=(start+3<pages?'<i>…</i>':'')+`<button class="lastnum" data-page="${pages}">${pages}</button>`;
+ const gap=visible=>`<i aria-hidden="true" style="visibility:${visible?'visible':'hidden'}">…</i>`;
+ const left=start>1,right=start+2<pages;
+ if(left)label.innerHTML=`<button class="lastnum" data-page="1">1</button>`+gap(start>2)+label.innerHTML;
+ if(right)label.innerHTML+=gap(start+3<pages)+`<button class="lastnum" data-page="${pages}">${pages}</button>`;
  label.closest?.('nav')?.classList.remove('editing');
  $('#first-page'+suffix).disabled=page===1;
  $('#page-total'+suffix).textContent='/ '+pages;
