@@ -16,3 +16,7 @@ const ambiguous=[base];
 attach(ambiguous,[{rows:[row,[3,...row.slice(1)]]}]);
 assert.equal(ambiguous.length,3);
 assert.equal(new Set(ambiguous.map(m=>m.autoGroup)).size,3);
+const recent=[];
+attach(recent,[{rows:[[3293,'悬赏你的余生','','',0,0,'2026-12-22 17:56:03']]}]);
+assert.equal(recent[0].date,'2026-12-23');
+assert.equal(recent[0].sortAt,Date.parse('2026-12-23T01:56:03+08:00'));

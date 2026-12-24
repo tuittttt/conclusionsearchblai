@@ -142,10 +142,14 @@ function attachShortMew(items,pages){
   }
   const r=candidates.size===1?[...candidates.values()][0]:null;
   const autoGroup='e-'+id;
-  const date=String(created||'').match(/^\d{4}-\d{2}-\d{2}/)?.[0]||'';
+  // ShortMew's unzoned createdAt is UTC. Legacy snapshots omitted this field.
+  const raw=String(created||'').trim().replace(' ','T');
+  const stamp=raw?Date.parse(/^\d{4}-\d{2}-\d{2}T[\d:.]+$/.test(raw)?raw+'Z':raw):NaN;
+  const sortAt=Number.isFinite(stamp)?stamp:(typeof MEW_TIMES==='undefined'?null:MEW_TIMES[id]||null);
+  const date=sortAt?new Date(sortAt+8*3600000).toISOString().slice(0,10):'';
   const record={id:'e-'+id,source:'e',sourceId:String(id),sourceTitle:title,...names,autoGroup,
    score:scoreValue(score/2,count),originalScore:score,platform,tags:cleanTags(platform),type:'',
-   date,resources:[],cover:null,
+   date,sortAt,resources:[],cover:null,
    linkKey:'e-'+id+'-e',url:SOURCE_URLS.e+'dramas/'+id};
   // Keep ambiguous titles independent, including multiple ShortMew IDs for one match.
   if(r)matches.set(r.autoGroup,matches.has(r.autoGroup)?null:{record,r});
