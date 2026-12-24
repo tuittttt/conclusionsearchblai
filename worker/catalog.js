@@ -133,7 +133,7 @@ function attachShortMew(items,pages){
   index.get(k).set(r.autoGroup,r);
  }
  for(const page of pages)for(const row of page.rows)if(/^[1-9]\d*$/.test(row[0]))byId.set(String(row[0]),row);
- for(const [id,title,en,platform,score,count,created] of byId.values()){
+ for(const [id,title,en,platform,score,count,created,posterKey] of byId.values()){
   const names=displayNames(title,en),english=keyName(en);
   const candidates=new Map();
   for(const k of keys(names))for(const [group,r] of index.get(k)||[]){
@@ -147,9 +147,12 @@ function attachShortMew(items,pages){
   const stamp=raw?Date.parse(/^\d{4}-\d{2}-\d{2}T[\d:.]+$/.test(raw)?raw+'Z':raw):NaN;
   const sortAt=Number.isFinite(stamp)?stamp:(typeof MEW_TIMES==='undefined'?null:MEW_TIMES[id]||null);
   const date=sortAt?new Date(sortAt+8*3600000).toISOString().slice(0,10):'';
+  const poster=posterKey??(typeof MEW_POSTERS==='undefined'?'':MEW_POSTERS[id]);
+  const cover=/^posters\/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/.test(poster)
+   ?SOURCE_URLS.e+'poster-previews/'+poster.slice(8)+'.640.webp?pv=20261120':null;
   const record={id:'e-'+id,source:'e',sourceId:String(id),sourceTitle:title,...names,autoGroup,
    score:scoreValue(score/2,count),originalScore:score,platform,tags:cleanTags(platform),type:'',
-   date,sortAt,resources:[],cover:null,
+   date,sortAt,resources:[],cover,
    linkKey:'e-'+id+'-e',url:SOURCE_URLS.e+'dramas/'+id};
   // Keep ambiguous titles independent, including multiple ShortMew IDs for one match.
   if(r)matches.set(r.autoGroup,matches.has(r.autoGroup)?null:{record,r});
@@ -175,7 +178,7 @@ async function syncShortMew(env){
  const load=async n=>{
   const raw=await fetchSource(SOURCE_URLS.e+'api/data?view=browse&page='+n,false,{},9000);
   if(!raw.browse?.total||!raw.dramas?.length||raw.dramas.some(x=>!x.id||!x.title||!('score' in x)))throw Error('ShortMew 目录异常');
-  const rows=raw.dramas.filter(x=>!x.hiddenFromPublic).map(x=>[x.id,x.title,x.englishTitle,x.platform,x.score,x.reviewCount,x.createdAt]);
+  const rows=raw.dramas.filter(x=>!x.hiddenFromPublic).map(x=>[x.id,x.title,x.englishTitle,x.platform,x.score,x.reviewCount,x.createdAt,x.posterKey]);
   return {rows,at:new Date().toISOString(),total:raw.browse.total};
  };
  const first=await load(1),last=Math.ceil(first.total/20);
