@@ -165,13 +165,33 @@ function attachShortMew(items,pages){
  items.push(...records);
  return {records,successAt:pages.map(p=>p.at).sort()[0],warning:'评分与平台分批同步，时间为最早一批'};
 }
-async function shortMewPages(env){
+async function mewRemoved(env){
+ const row=await env.DB.prepare("SELECT payload FROM source_snapshots WHERE source='e' AND revision='removed' AND chunk_index=1").first();
+ return new Set(row?JSON.parse(row.payload):[3436]); // Confirmed missing on ShortMew
+}
+async function checkMewRemoved(env,batch){
+ const removed=await mewRemoved(env);
+ const ids=[...new Set([...(await shortMewPages(env,true)),...batch.map(x=>x[1])].flatMap(p=>p.rows.map(r=>Number(r[0]))).filter(Number.isSafeInteger))].sort((a,b)=>b-a);
+ const offset=(Math.floor(Date.now()/1800000)*4)%Math.max(1,ids.length);
+ const checks=[...new Set([...ids.slice(0,10),...ids.slice(offset,offset+4),...[...removed].slice(-2)])];
+ for(let i=0;i<checks.length;i+=4)await Promise.allSettled(checks.slice(i,i+4).map(async id=>{
+  const html=await fetchSource(SOURCE_URLS.e+'dramas/'+id,true,{},5000);
+  if(html.includes('<h1>没有找到这部短剧</h1>')&&html.includes('短剧未找到｜短喵'))removed.add(id);
+  else if(html.includes('短剧详情</p><h1>')&&html.includes('detail-english'))removed.delete(id);
+ }));
+ await env.DB.prepare("INSERT OR REPLACE INTO source_snapshots(source,revision,chunk_index,payload) VALUES ('e','removed',1,?)").bind(JSON.stringify([...removed])).run();
+}
+async function shortMewPages(env,unfiltered=false){
  const pages=typeof MEW_SEED==='undefined'?[]:MEW_SEED.slice();
  if(!pages.length)return pages;
  try{
   const saved=await env.DB.prepare("SELECT chunk_index,payload FROM source_snapshots WHERE source='e' AND revision='rolling' ORDER BY chunk_index").all();
   for(const {chunk_index,payload} of saved.results)pages[chunk_index-1]=JSON.parse(payload);
  }catch{console.warn('ShortMew snapshot unavailable');}
+ if(!unfiltered){
+  const removed=await mewRemoved(env).catch(()=>new Set([3436]));
+  return pages.filter(Boolean).map(p=>({...p,rows:p.rows.filter(r=>!removed.has(Number(r[0])))})).sort((a,b)=>a.at.localeCompare(b.at));
+ }
  return pages.filter(Boolean).sort((a,b)=>a.at.localeCompare(b.at));
 }
 async function syncShortMew(env){
@@ -188,6 +208,7 @@ async function syncShortMew(env){
   const result=await Promise.allSettled(Array.from({length:Math.min(4,last-n+1,start+Math.ceil((last-1)/12)-n)},async(_,i)=>[n+i,await load(n+i)]));
   for(const r of result)if(r.status==='fulfilled')batch.push(r.value);
  }
+ await checkMewRemoved(env,batch).catch(()=>console.warn("ShortMew deletion check unavailable"));
  await env.DB.batch(batch.map(([n,data])=>env.DB.prepare("INSERT OR REPLACE INTO source_snapshots(source,revision,chunk_index,payload) VALUES ('e','rolling',?,?)").bind(n,JSON.stringify(data))));
  liveCatalogCache=null;
 }

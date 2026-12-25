@@ -3,6 +3,18 @@ export default {async fetch(request,env,ctx){
  const url=new URL(request.url);
  if(Object.hasOwn(PUBLIC_FILES,url.pathname)){if(!['GET','HEAD'].includes(request.method))return new Response('Method not allowed',{status:405});return new Response(request.method==='HEAD'?null:PUBLIC_FILES[url.pathname],{headers:{'content-type':'text/plain; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});}
  if(url.pathname==='/source-code.zip'){const asset=await env.ASSETS.fetch(request);return new Response(asset.body,{headers:{'content-type':'application/zip','content-disposition':'attachment; filename=conclusionsearch-source.zip','cache-control':'public, max-age=300'}});}
+ if(url.pathname==='/api/widget'){
+  const {items}=await getCatalog(env);
+  const days=[0,1].map(n=>{
+   const date=new Date(Date.now()+28800000-n*86400000).toISOString().slice(0,10);
+   const seen=new Set();
+   return items.filter(r=>!r.versionOnly&&r.date===date&&r.score?.[1]>=4&&r.score[0]>0)
+    .sort((a,b)=>b.score[0]-a.score[0]||b.score[1]-a.score[1])
+    .filter(r=>{const id=r.autoGroup||r.id;if(seen.has(id))return false;seen.add(id);return true})
+    .slice(0,5).map(r=>[r.id,r.title,'★ '+r.score[0].toFixed(1)+' · '+({a:'种花',b:'甜度满分',c:'喵仔',d:'第七页',e:'短喵'})[r.source]]);
+  });
+  return json(days);
+ }
  if(url.pathname==='/api/catalog'){
   const cache=typeof caches!=='undefined'?caches.default:null,key=new Request(new URL('/api/catalog',url).href),backupKey=new Request(new URL('/api/catalog-last-good',url).href);
   if(cache&&!url.searchParams.has('fresh')){try{const hit=await cache.match(key);if(hit)return hit;}catch{}}
