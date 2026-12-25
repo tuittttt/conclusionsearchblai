@@ -8,7 +8,7 @@ export default {async fetch(request,env,ctx){
   const days=[0,1].map(n=>{
    const date=new Date(Date.now()+28800000-n*86400000).toISOString().slice(0,10);
    const seen=new Set();
-   return items.filter(r=>!r.versionOnly&&r.date===date&&r.score?.[1]>=4&&r.score[0]>0)
+   return items.filter(r=>r.source==='a'&&!r.versionOnly&&r.date===date&&r.score?.[1]>=4&&r.score[0]>0)
     .sort((a,b)=>b.score[0]-a.score[0]||b.score[1]-a.score[1])
     .filter(r=>{const id=r.autoGroup||r.id;if(seen.has(id))return false;seen.add(id);return true})
     .slice(0,5).map(r=>[r.id,r.title,'★ '+r.score[0].toFixed(1)+' · '+({a:'种花',b:'甜度满分',c:'喵仔',d:'第七页',e:'短喵'})[r.source]]);
