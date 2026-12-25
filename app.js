@@ -351,6 +351,7 @@ $('#applied-filters').onclick=e=>{
  page=1;populateDates();populateTags();render();
 };
 function render(){
+ document.querySelector("#drama-page[open] .bio-actions")?.repaint?.();
  renderAppliedFilters();
  $('#clear-search').hidden=!$('#q').value;
  $('#want-kind-label').hidden=watchFilter!=='want';
@@ -593,7 +594,7 @@ $('#delete-account').onclick=()=>{if(!account)return;$('#delete-account-password
 $('#delete-account-form').onsubmit=async event=>{event.preventDefault();if($('#delete-account-confirmation').value!=='注销账号'){$('#delete-account-error').textContent='请输入“注销账号”确认';return;}const button=$('#confirm-delete-account');if(button.disabled||!account)return;button.disabled=true;const epoch=++accountEpoch;try{await accountRequest('/api/account/delete',{password:$('#delete-account-password').value,confirmation:$('#delete-account-confirmation').value});if(epoch!==accountEpoch)return;account=null;saved=localSaved.slice();disliked=localDisliked.slice();watchState={...localWatchState};personal=copyPersonal(localPersonal);noteDrafts.clear();paintAccount();render();$('#delete-account-password').value='';$('#delete-account-confirmation').value='';closeAccountDialog('#delete-account-dialog');$('#account-sync-status').textContent='账号已注销';}catch(error){$('#delete-account-error').textContent=error.message;}finally{button.disabled=false;}};
 
 // The tab row and entire results panel share horizontal category gestures.
-(function enableLibrarySwipe(){const regions=[document.querySelector('.library-tabs'),$('#library-base')].filter(region=>region?.addEventListener);const modes=['all','vault','watched','want','likes','favorites'];let gesture=null,suppressUntil=0;
+(function enableLibrarySwipe(){const regions=[document.querySelector('.library-tabs'),$('#library-base')].filter(region=>region?.addEventListener);const modes=['all','want','watched','likes','favorites','vault'];let gesture=null,suppressUntil=0;
 for(const region of regions){
 region.addEventListener('pointerdown',event=>{if(!event.isPrimary||event.button!==0||event.target.closest('input,textarea,select,[contenteditable="true"]'))return;gesture={id:event.pointerId,x:event.clientX,y:event.clientY};});
 region.addEventListener('pointercancel',()=>{gesture=null;});
