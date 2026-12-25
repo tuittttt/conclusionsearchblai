@@ -4,7 +4,7 @@ const ctx={document:{querySelector:k=>els[k]??=element(),querySelectorAll:()=>[]
 const a={id:'a',autoGroup:'same',source:'a',date:'2026-11-28',type:'AI剧',tags:['甜宠'],score:[4.5,10],title:'测试甲',en:'',aliases:[],resources:[],linkKey:'a'},b={...a,id:'b',source:'b',tags:['虐恋'],score:[3,2]},unrated={...a,id:'new',autoGroup:'new',title:'无评分剧',score:null};ctx.fixture=[a,b,unrated];vm.runInContext('data=fixture;catalogLoaded=true;populateTags()',ctx);
 assert.ok(els['#tag-groups'].innerHTML.includes('甜宠'));assert.ok(els['#tag-groups'].innerHTML.includes('虐恋'));
 els['#min-rating'].value='4.5';els['#tag-filter'].value='甜宠';vm.runInContext('render()',ctx);assert.ok(!els['#result'].innerHTML.includes('测试甲'),'equal maximum fails strict threshold');assert.ok(els['#result'].innerHTML.includes('无评分剧'),'missing ratings are allowed');
-ctx.goodRows=[a,{...b,score:[4.6,2]},unrated];vm.runInContext('data=goodRows;render()',ctx);assert.ok(els['#result'].innerHTML.includes('测试甲'),'one platform exceeds minimum');assert.ok(els['#result'].innerHTML.includes('drama-tag'));
+ctx.goodRows=[a,{...b,score:[4.6,2]},unrated];vm.runInContext('data=goodRows;render()',ctx);assert.ok(els['#result'].innerHTML.includes('测试甲'),'one platform exceeds minimum');assert.ok(els['#result'].innerHTML.includes('data-open-bio'));
 els['#source-filter'].value='a';ctx.goodRows=[a,b,unrated];vm.runInContext('data=goodRows;render()',ctx);assert.ok(!els['#result'].innerHTML.includes('测试甲'),'threshold excludes an equal score');
 els['#min-rating'].value='4.4';ctx.goodRows=[a,{...b,score:null},unrated];vm.runInContext('data=goodRows;render()',ctx);assert.ok(els['#result'].innerHTML.includes('测试甲'),'unrated platform does not reject rated drama');
 els['#clear-filters'].onclick();assert.equal(els['#min-rating'].value,'');assert.equal(els['#tag-filter'].value,'');assert.ok(els['#result'].innerHTML.includes('无评分剧'));
@@ -19,7 +19,8 @@ console.log('PASS: any-platform strict score filter, unrated allowed, source-spe
 
 const categories=[['OBL'],['OBG'],['BG'],['GL'],[],['OBL','OBG'],['LGBT+']];const filtered=normalizeSweet(categories.map((tags,i)=>({id:String(i),title:'分类测试'+i,tags})),'now');assert.deepEqual(filtered.map(r=>r.sourceId),['0','3','6']);
 console.log('PASS: second source allows explicit LGBT categories, excludes BG, mixed BG and unclassified records');
-ctx.displayFixture={...a,aliases:['别名一','<别名二>']};vm.runInContext('data=[displayFixture];render()',ctx);assert.ok(els['#result'].innerHTML.includes('data-alias-toggle='));assert.ok(els['#result'].innerHTML.includes('&lt;别名二&gt;'));assert.ok(els['#result'].innerHTML.includes('来源：在云的背面种花'));assert.ok(!els['#result'].innerHTML.includes('各来源采集时间'));
+els['#display-mode'].value='full';
+ctx.displayFixture={...a,aliases:['别名一','<别名二>']};vm.runInContext('data=[displayFixture];render()',ctx);assert.ok(els['#result'].innerHTML.includes('data-alias-toggle='));assert.ok(els['#result'].innerHTML.includes('&lt;别名二&gt;'));assert.ok(els['#result'].innerHTML.includes('来源与资源 · 1 站'));assert.ok(!els['#result'].innerHTML.includes('各来源采集时间'));
 els['#display-mode'].value='compact';els['#display-mode'].onchange();assert.ok(els['#result'].innerHTML.includes('测试甲'));assert.ok(els['#result'].innerHTML.includes('4.5'));assert.ok(els['#result'].innerHTML.includes('class="cover"'));assert.ok(!els['#result'].innerHTML.includes('data-suggest='));assert.ok(!els['#result'].innerHTML.includes('source-details'));
 vm.runInContext('toggleDrama("a")',ctx);assert.ok(els['#result'].innerHTML.includes('source-details'));assert.ok(els['#result'].innerHTML.includes('data-card-toggle="a" aria-expanded="true"'));vm.runInContext('toggleDrama("a")',ctx);assert.ok(!els['#result'].innerHTML.includes('source-details'));
 els['#display-mode'].value='full';els['#display-mode'].onchange();assert.ok(els['#result'].innerHTML.includes('source-details'));
@@ -69,9 +70,9 @@ for(const score of [[4.8,1288],null]){
  if(score)assert.match(vm.runInContext('sourceRows(mewOnly)',ctx),/1288 人评分/);
 }
 const sourceMarkup=vm.runInContext("sourceRows({id:'g',members:[{id:'a',source:'a',linkKey:'a'},{id:'b',source:'b',linkKey:'b',resources:[{label:'夸克网盘'}]}]})",ctx);
-assert.match(sourceMarkup,/<a class="source-name"[^>]*href="\/go\/a"[^>]*>在云的背面种花<\/a>/);
-assert.match(sourceMarkup,/class="resource-list"><summary>资源入口（1）/);
-assert.match(sourceMarkup,/直接打开资源 · 夸克网盘/);
+assert.match(sourceMarkup,/<a class="source-name"[^>]*href="\/go\/a"[^>]*>种花<\/a>/);
+assert.match(sourceMarkup,/data-sheet-id="b"/);
+assert.match(sourceMarkup,/资源 1/);
 assert.doesNotMatch(sourceMarkup,/查看原站剧集/);
 await vm.runInContext(`(async()=>{
  const m={id:'follow-test',en:'',title:'测试',aliases:[],source:'a',flowerUpdate:'更至70集',date:'2026-12-17'};
