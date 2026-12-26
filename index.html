@@ -564,6 +564,11 @@ html.dark #browse nav.library-tabs .category-tab button[aria-pressed="true"]:is(
  background:var(--tab-text,#accaff)!important;color:#172135!important;font-weight:700!important
 }
 html.dark #browse nav.library-tabs button[aria-pressed="true"] :is(#likes-icon,#fav-icon){color:inherit!important}
+html.dark body #browse #result article.card button.goldstar[data-id][aria-pressed]{
+ background:transparent!important;border:0!important;box-shadow:none!important;color:#f2ca70!important;
+ -webkit-text-fill-color:currentColor!important;text-shadow:none!important
+}
+html.dark body #browse #result article.card button.goldstar[data-id][aria-pressed=true]{color:#ffd05b!important}
 #quick-guide{margin:0 auto 6px;max-width:960px;padding:0 16px;box-sizing:border-box}
 #quick-guide summary{display:flex;align-items:center;gap:6px;cursor:pointer;font:600 14px/32px system-ui;color:#3668ad;list-style:none}
 #quick-guide summary::-webkit-details-marker{display:none}
