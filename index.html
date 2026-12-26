@@ -560,6 +560,10 @@ html:is(html,#night) #drama-page .bio-actions button[aria-pressed=true]{backgrou
 #drama-page .bio-actions button:disabled{opacity:.65}
 #drama-page a{color:var(--action)!important;font-size:13px!important;text-decoration:none}
 #browse #result .card button[data-open-bio]{font:13px system-ui!important;padding:4px 0!important;color:#4977ae!important;background:transparent!important;border:0!important;box-shadow:none!important;margin-top:4px}
+html.dark #browse nav.library-tabs .category-tab button[aria-pressed="true"]:is(#want,#watched,#likes,#fav,#vault){
+ background:var(--tab-text,#accaff)!important;color:#172135!important;font-weight:700!important
+}
+html.dark #browse nav.library-tabs button[aria-pressed="true"] :is(#likes-icon,#fav-icon){color:inherit!important}
 #quick-guide{margin:0 auto 6px;max-width:960px;padding:0 16px;box-sizing:border-box}
 #quick-guide summary{display:flex;align-items:center;gap:6px;cursor:pointer;font:600 14px/32px system-ui;color:#3668ad;list-style:none}
 #quick-guide summary::-webkit-details-marker{display:none}
