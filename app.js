@@ -351,6 +351,16 @@ $('#applied-filters').onclick=e=>{
  }
  page=1;populateDates();populateTags();render();
 };
+let wantTapAt=0, jumpRequested=false, lastUpdateId=null, nextUpdateIds=[];
+function tapWant(){
+ const now=Date.now();
+ const twice=wantTapAt && now-wantTapAt<=450;
+ wantTapAt=twice?0:now;
+ if(watchFilter!=='want')chooseLibrary('want');
+ if(!twice||!$('#want').classList.contains('has-update'))return;
+ jumpRequested=true;
+ render();
+}
 function render(){
  document.querySelector("#drama-page[open] .bio-actions")?.repaint?.();
  renderAppliedFilters();
@@ -373,7 +383,34 @@ function render(){
  $('#want').classList?.toggle('has-update',groups.some(hasFollowUpdate));
  let items=groups.filter(d=>(!onlyFav||d.members.some(m=>saved.includes(m.id)))&&(!watchFilter||groupWatchStatus(d)===watchFilter)&&(!extraLibrary||(extraLibrary==='likes'?groupLiked(d):Number.isFinite(vaultRank(d))))&&(!$('#hide-watched').checked||groupWatchStatus(d)!=='watched')&&(!$('#hide-folded').checked||!groupFlag(d,'folded'))&&(watchFilter!=='want'||!$('#want-kind').value||($('#want-kind').value==='following'?(groupFollowing(d)||openReads.has(d.id)):!groupFollowing(d)))&&matchesCatalogFilters(d)&&(nameMatches([d.title,d.en,...d.aliases],q)||(q&&dramaPlatforms(d).some(n=>norm(n).includes(q)))));
  const sort=$('#sort-filter').value;items.sort((a,b)=>extraLibrary!=='vault'&&(watchFilter||onlyFav||extraLibrary==='likes')?(listAddedAt(b)-listAddedAt(a)||a.id.localeCompare(b.id)):extraLibrary==='vault'?vaultRank(a)-vaultRank(b):(sort==='rating'?Math.max(0,...b.members.map(m=>m.score?.[0]||0))-Math.max(0,...a.members.map(m=>m.score?.[0]||0)):0)||compareLatest(a,b));
- const pageSize=[12,24,48,96].includes(Number($('#page-size').value))?Number($('#page-size').value):24;const total=items.length,pages=Math.max(1,Math.ceil(total/pageSize));page=Math.min(page,pages);$('#catalog-summary').textContent=`${total} 部剧集 · ${catalogMeta?.sourceRecordCount||0} 条来源记录 · 第 ${page}/${pages} 页`;for(const suffix of ['','-top']){
+ let jumpIndex=-1;
+ if(jumpRequested){
+  jumpRequested=false;
+  let start=items.findIndex(g=>g.id===lastUpdateId);
+  if(start<0&&lastUpdateId){
+   const positions=new Map(items.map((g,i)=>[g.id,i]));
+   const next=nextUpdateIds.find(id=>positions.has(id));
+   if(next)start=positions.get(next)-1;
+  }
+  for(let i=1;i<=items.length;i++){
+   const index=(start+i)%items.length;
+   if(hasFollowUpdate(items[index])){jumpIndex=index;
+    lastUpdateId=items[index].id;
+    nextUpdateIds=items.slice(index+1).concat(items.slice(0,index)).filter(hasFollowUpdate).map(g=>g.id);
+    break}
+  }
+  if(jumpIndex<0){
+   const hint=document.createElement('div');
+   hint.className='update-hint';hint.setAttribute('role','status');
+   hint.textContent='有更新的剧被当前筛选条件隐藏了';
+   document.body.append(hint);setTimeout(()=>hint.remove(),2500);
+  }
+ }
+ const pageSize=[12,24,48,96].includes(Number($('#page-size').value))?Number($('#page-size').value):24;const total=items.length,pages=Math.max(1,Math.ceil(total/pageSize));if(jumpIndex>=0){
+  const targetPage=Math.floor(jumpIndex/pageSize)+1;
+  page=$('#reading').value==='stream'?Math.max(page,targetPage):targetPage;
+ }
+ page=Math.min(page,pages);$('#catalog-summary').textContent=`${total} 部剧集 · ${catalogMeta?.sourceRecordCount||0} 条来源记录 · 第 ${page}/${pages} 页`;for(const suffix of ['','-top']){
  const label=$('#page-label'+suffix),start=Math.max(1,Math.min(page-1,pages-2));
  label.innerHTML=Array.from({length:Math.min(3,pages)},(_,i)=>`<button type="button" data-page="${start+i}" ${start+i===page?'aria-current="page"':''}>${start+i}</button>`).join('');
  const gap=visible=>`<i aria-hidden="true" style="visibility:${visible?'visible':'hidden'}">…</i>`;
@@ -390,6 +427,14 @@ function render(){
  items=items.slice(stream?0:(page-1)*pageSize,page*pageSize);
  $('#result').innerHTML=items.length?items.map(d=>dramaCard(d,$('#display-mode').value==='compact')).join(''):'<div id="empty">'+(!catalogLoaded?(catalogLoading?'正在加载剧集目录…':'目录暂未加载，请重试。'):'没有匹配的剧集。')+'</div>';
  if(!catalogLoaded)$('#catalog-summary').textContent=catalogLoading?'正在加载网站目录…':'网站目录暂未加载，当前仅显示个人剧集。';
+ if(jumpIndex>=0){
+  const card=$('#result').children[stream?jumpIndex:jumpIndex%pageSize];
+  if(card){
+   card.classList.add('update-target');
+   requestAnimationFrame(()=>card.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));
+   setTimeout(()=>card.classList.remove('update-target'),2400);
+  }
+ }
  bindPersonalButtons(groups);
  document.querySelectorAll('[data-personal-flag]').forEach(b=>b.onclick=()=>{const group=groups.find(g=>g.id===b.dataset.flagGroup),flag=b.dataset.personalFlag;updatePersonal({operation:flag,ids:group.members.map(m=>m.id),value:flag==='following'?!groupFollowing(group):!groupFlag(group,flag)},b);});
  coverObserver?.disconnect();
@@ -514,7 +559,7 @@ for(const suffix of ['','-top']){
  $('#page-jump'+suffix).onsubmit=event=>submitPageJump(event,$('#jump-page'+suffix));
 }
 $('#q').oninput=()=>{page=1;render();};$('#source-filter').onchange=()=>{populateDates();populateTags();page=1;render();};$('#sort-filter').onchange=$('#date-filter').onchange=$('#date-end').onchange=()=>{page=1;render();};$('#reset-date').onclick=()=>{$('#date-filter').value='';$('#date-end').value='same';page=1;render();};function chooseLibrary(mode){extraLibrary=['likes','vault'].includes(mode)?mode:'';if(mode==='watched'){$('#hide-watched').checked=false;try{localStorage.setItem('drama-hide-watched','false');}catch{}}onlyFav=mode==='favorites';watchFilter=['watched','want'].includes(mode)?mode:'';page=1;filters();}
-$('#likes').onclick=()=>chooseLibrary('likes');$('#vault').onclick=()=>chooseLibrary('vault');$('#all').onclick=()=>chooseLibrary('all');$('#fav').onclick=()=>chooseLibrary('favorites');$('#watched').onclick=()=>chooseLibrary('watched');$('#want').onclick=()=>chooseLibrary('want');function filters(){$('#likes-icon').textContent=extraLibrary==='likes'?'♥':'♡';$('#fav-icon').textContent=onlyFav?'★':'☆';$('#likes').setAttribute('aria-pressed',extraLibrary==='likes');$('#vault').setAttribute('aria-pressed',extraLibrary==='vault');$('#all').setAttribute('aria-pressed',!onlyFav&&!watchFilter&&!extraLibrary);$('#fav').setAttribute('aria-pressed',onlyFav);$('#watched').setAttribute('aria-pressed',watchFilter==='watched');$('#want').setAttribute('aria-pressed',watchFilter==='want');render();}
+$('#likes').onclick=()=>chooseLibrary('likes');$('#vault').onclick=()=>chooseLibrary('vault');$('#all').onclick=()=>chooseLibrary('all');$('#fav').onclick=()=>chooseLibrary('favorites');$('#watched').onclick=()=>chooseLibrary('watched');$('#want').onclick=tapWant;function filters(){$('#likes-icon').textContent=extraLibrary==='likes'?'♥':'♡';$('#fav-icon').textContent=onlyFav?'★':'☆';$('#likes').setAttribute('aria-pressed',extraLibrary==='likes');$('#vault').setAttribute('aria-pressed',extraLibrary==='vault');$('#all').setAttribute('aria-pressed',!onlyFav&&!watchFilter&&!extraLibrary);$('#fav').setAttribute('aria-pressed',onlyFav);$('#watched').setAttribute('aria-pressed',watchFilter==='watched');$('#want').setAttribute('aria-pressed',watchFilter==='want');render();}
 try{$('#catalog-filters').open=localStorage.getItem('drama-filters-open-v2')==='true';}catch{}
 $('#catalog-filters').ontoggle=event=>{if(event.target!==$('#catalog-filters'))return;if(!$('#catalog-filters').open)closeTagPicker();try{localStorage.setItem('drama-filters-open-v2',String($('#catalog-filters').open));}catch{}};
 setupFlowerHost();restoreBrowseState();syncPlatformLabel();populateTags();filters();renderProposals();loadAliases();loadCatalog();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){loadAliases();loadAccount();if(!catalogLoaded)loadCatalog();}});
