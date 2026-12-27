@@ -3,7 +3,7 @@ const randomAccountToken=()=>Array.from(crypto.getRandomValues(new Uint8Array(32
 const equalAccountHash=(a,b)=>{if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let n=0;for(let i=0;i<a.length;i++)n|=a.charCodeAt(i)^b.charCodeAt(i);return n===0;};
 async function accountPasswordHash(password,salt){const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']);const result=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode(salt),iterations:100000},key,256);return Array.from(new Uint8Array(result),b=>b.toString(16).padStart(2,'0')).join('');}
 async function accountEndpoint(request,env){
- const path=new URL(request.url).pathname;if(!['/api/account/mail','/api/account','/api/account/register','/api/account/login','/api/account/logout','/api/account/recover','/api/account/favorites','/api/account/dislikes','/api/account/watchlist','/api/account/personal','/api/account/rename','/api/account/delete','/api/account/email/send','/api/account/email/bind','/api/account/email/reset','/api/account/firebase/register','/api/account/firebase/bind','/api/account/firebase/reset-email','/api/account/firebase/action'].includes(path))return null;
+ const path=new URL(request.url).pathname;if(!['/api/account/reads','/api/account/mail','/api/account','/api/account/register','/api/account/login','/api/account/logout','/api/account/recover','/api/account/favorites','/api/account/dislikes','/api/account/watchlist','/api/account/personal','/api/account/rename','/api/account/delete','/api/account/email/send','/api/account/email/bind','/api/account/email/reset','/api/account/firebase/register','/api/account/firebase/bind','/api/account/firebase/reset-email','/api/account/firebase/action'].includes(path))return null;
  const pendingCookies=[];let managementStage='';
  const reply=async(body,status=200,cookie,maxAge=2592000)=>{if(body.user?.id){const id=body.user.id;body.listTimes={};if(body.watchlist)body.listTimes.watch=Object.fromEntries((await env.DB.prepare('SELECT drama_id,updated_at FROM account_watchlist WHERE account_id=?').bind(id).all()).results.map(r=>[r.drama_id,r.updated_at]));if(body.favorites)body.listTimes.favorites=Object.fromEntries((await env.DB.prepare('SELECT drama_id,created_at FROM account_favorites WHERE account_id=?').bind(id).all()).results.map(r=>[r.drama_id,r.created_at]));if(body.personal)body.listTimes.likes=Object.fromEntries((await env.DB.prepare('SELECT drama_id,liked_at FROM account_personal WHERE account_id=? AND liked=1').bind(id).all()).results.map(r=>[r.drama_id,r.liked_at]));}const r=json(body,status);if(cookie!==undefined)r.headers.set('set-cookie',`${ACCOUNT_COOKIE}=${cookie}; Path=/; Max-Age=${cookie?maxAge:0}; HttpOnly; Secure; SameSite=Lax`);for(const value of pendingCookies)r.headers.append('set-cookie',value);return r;};
  const importedTime=(times,id)=>Number.isSafeInteger(times?.[id])&&times[id]>0&&times[id]<=Date.now()+300000?times[id]:0;
@@ -20,6 +20,22 @@ async function accountEndpoint(request,env){
   if(request.headers.get('origin')!==new URL(request.url).origin)return reply({error:'请从本站操作'},403);
   if(!(request.headers.get('content-type')||'').startsWith('application/json'))return reply({error:'需要 JSON 请求'},415);
   if(Number(request.headers.get('content-length')||0)>32768)return reply({error:'请求内容过长'},413);const text=await request.text();if(text.length>32768)return reply({error:'请求内容过长'},413);let body;try{body=JSON.parse(text);}catch{return reply({error:'请求格式不正确'},400);}if(!body||typeof body!=='object'||Array.isArray(body))return reply({error:'请求格式不正确'},400);
+  if(path==='/api/account/reads'){
+   const user=await session();
+   if(!user||body.uid!==user.id)return reply({error:'请重新登录'},401);
+   const keys=body.keys;
+   if(!Array.isArray(keys)||keys.length>12||keys.some(k=>typeof k!=='string'||k.length>1024||!/^([pf]):./.test(k)))return reply({error:'无效的已读记录'},400);
+   await env.DB.prepare('CREATE TABLE IF NOT EXISTS account_reads (account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, version TEXT NOT NULL, stamp INTEGER NOT NULL, PRIMARY KEY(account_id,version))').run();
+   if(keys.length){
+    await env.DB.batch([
+     env.DB.prepare('INSERT OR IGNORE INTO account_reads(account_id,version,stamp) SELECT ?,value,? FROM json_each(?)').bind(user.id,now,JSON.stringify(keys)),
+     env.DB.prepare('DELETE FROM account_reads WHERE account_id=? AND rowid IN (SELECT rowid FROM account_reads WHERE account_id=? ORDER BY stamp DESC,rowid DESC LIMIT -1 OFFSET 5000)').bind(user.id,user.id)
+    ]);
+    return reply({uid:user.id,keys});
+   }
+   const rows=await env.DB.prepare('SELECT version FROM account_reads WHERE account_id=?').bind(user.id).all();
+   return reply({uid:user.id,keys:rows.results.map(r=>r.version)});
+  }
   if(path==='/api/account/mail')return await siteMailbox(env,request,body,session,reply);
   if(path==='/api/account/firebase/register')return reply(await firebaseStartRegistration(request,env,body));
   if(path==='/api/account/firebase/bind'){const result=await firebaseBindEmail(request,env,body,await session());if(result.verificationPending)return reply(result);if(result.alreadyBound)return reply({user:result.user,favorites:await favorites(result.user.id),dislikes:await dislikes(result.user.id),watchlist:await watchlist(result.user.id),emailEnabled:true,emailProvider:'firebase'});return signedIn(result.user,undefined,result.identity);}

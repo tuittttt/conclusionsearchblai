@@ -31,6 +31,13 @@ try{
  assert.equal((await call(second,'/api/account/login',{...credentials,username:'CLOUD_USER'})).status,200);assert.deepEqual(new Set((await call(second,'/api/account')).body.favorites),new Set(['ceo','agent']));
  await call(second,'/api/account/favorites',{add:['c-2400'],remove:['agent']});assert.deepEqual(new Set((await call(first,'/api/account')).body.favorites),new Set(['ceo','c-2400']));
  assert.equal((await call(other,'/api/account/register',{username:'Other_User',password:'another-password'})).status,200);assert.deepEqual((await call(other,'/api/account')).body.favorites,[],'accounts isolated');assert.equal((await call(browser(),'/api/account/favorites',{add:['ceo']})).status,401);
+ const sync=(client,keys=[])=>call(client,'/api/account/reads',{uid:row.id,keys});
+ assert.equal((await sync(first,['p:episode1','f:abc:1'])).status,200);
+ assert.deepEqual(new Set((await sync(second)).body.keys),new Set(['p:episode1','f:abc:1']));
+ assert.equal((await sync(other)).status,401);
+ assert.equal((await sync(second,['p:episode1','p:episode2'])).status,200);
+ assert.equal((await sync(first)).body.keys.length,3);
+ console.log('Read sync passed');
  const forged=await worker.fetch(new Request(base+'/api/account/favorites',{method:'POST',headers:{origin:'https://evil.test','content-type':'application/json',cookie:first.cookie},body:JSON.stringify({add:['hacked']})}),env);assert.equal(forged.status,403);
  assert.equal((await call(first,'/api/account/favorites',{add:[{}]})).status,400);assert.equal((await call(first,'/api/account/favorites',{add:['<script>']})).status,400);
  const oldSession=first.cookie;await call(first,'/api/account/logout',{});assert.equal((await call(first,'/api/account')).body.user,null);assert.equal((await call({cookie:oldSession},'/api/account')).body.user,null,'logout revokes old cookie');assert.equal((await call(second,'/api/account')).body.user.username,'Cloud_User');

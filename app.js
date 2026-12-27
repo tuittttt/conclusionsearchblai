@@ -234,10 +234,48 @@ function matchesCatalogFilters(d){
  return d.members.some(m=>!m.versionOnly&&(!source||(m.source===source&&(m.score?.[0]>0?m.score[0]>min:!hideUnrated)))&&dateMatches(m)&&(!query||recordTags(m).some(t=>norm(t).includes(query)))&&(!selectedTags.length||selectedTags.some(t=>(!t.source||t.source===m.source)&&recordTags(m).some(label=>norm(label).includes(norm(t.tag))))));
 }
 function matchesSourceDate(d,source,date){return d.members.some(m=>!m.versionOnly&&(!source||m.source===source)&&(!date||m.date===date));}
+const cloudReads=new Set();
+function readToken(r){
+ return r.pageUpdate?'p:'+r.pageUpdate:r.flowerUpdate?'f:'+r.id+':'+updateVersion(r):'';
+}
+function cloudRead(r){return !!account&&cloudReads.has(account.id+'|'+readToken(r))}
+let readTimer,readQueue=Promise.resolve();
+function syncReads(){
+ if(!account||!catalogLoaded)return;
+ const uid=account.id;
+ clearTimeout(readTimer);
+ readTimer=setTimeout(()=>{
+  readQueue=readQueue.then(async()=>{
+   if(account?.id!==uid)return;
+   const call=async keys=>{
+    const result=await accountRequest('/api/account/reads',{uid,keys});
+    if(account?.id!==uid||result.uid!==uid)return false;
+    for(const key of result.keys)cloudReads.add(uid+'|'+key);
+    return true;
+   };
+   const rows=data.filter(r=>r.pageUpdate||r.flowerUpdate);
+   const before=rows.filter(r=>r.pageUpdate?pageUnread(r):flowerUnread(r));
+   if(!await call([]))return;
+   if(before.some(cloudRead))render();
+   const local=[...new Set(rows.filter(r=>!cloudRead(r)&&!(r.pageUpdate?pageUnread(r):flowerUnread(r))).map(readToken))];
+   for(let i=0;i<local.length;i+=12)if(!await call(local.slice(i,i+12)))return;
+   const status=$('#account-sync-status');
+   if(status.textContent==='更新红点同步失败，联网后请刷新')status.textContent='';
+  }).catch(()=>{if(account?.id===uid)$('#account-sync-status').textContent='更新红点同步失败，联网后请刷新'});
+ },100);
+}
+globalThis.addEventListener?.('online',syncReads);
+globalThis.addEventListener?.('focus',syncReads);
+document.addEventListener?.('visibilitychange',()=>{if(!document.hidden)syncReads()});
+$('#clear-updates').onclick=()=>{
+ const ids=groupedCatalog().flatMap(g=>g.members.map(m=>m.id));
+ rememberCurrentUpdates(ids);
+ render();
+};
 const pageReadMemory=new Set();
 function pageReadKey(m){return 'page-read:'+(account?.id||'guest')+':'+m.pageUpdate;}
 function pageUnread(m){
- if(!m.pageUpdate||pageReadMemory.has(pageReadKey(m)))return false;
+ if(!m.pageUpdate||cloudRead(m)||pageReadMemory.has(pageReadKey(m)))return false;
  try{
   const key=pageReadKey(m);
   if(localStorage.getItem(key)==='1')return false;
@@ -302,7 +340,7 @@ async function readCachedCatalog(){try{if(typeof caches==='undefined')return nul
 async function writeCachedCatalog(payload){try{if(typeof caches==='undefined')return;const cache=await caches.open('drama-public-catalog-v1');await cache.put('/__public-catalog',new Response(JSON.stringify({version:1,savedAt:Date.now(),payload}),{headers:{'content-type':'application/json'}}));}catch{}}
 function catalogPause(ms){return typeof setTimeout==='function'?new Promise(resolve=>setTimeout(resolve,ms)):Promise.resolve();}
 async function fetchCatalogPayload(path){const controller=typeof AbortController==='function'?new AbortController():null,timer=controller&&typeof setTimeout==='function'?setTimeout(()=>controller.abort(),18000):null;try{const response=await fetch(path,{cache:'no-store',...(controller?{signal:controller.signal}:{})});if(!response.ok)throw Error('目录暂时不可用');const payload=await response.json();if(!validCatalogPayload(payload))throw Error('目录数据不完整');return {payload,stale:response.headers?.get('x-catalog-stale')==='1'};}finally{if(timer!==null)clearTimeout(timer);}}
-function applyPublicCatalog(payload){data=payload.items;populatePlatforms();catalogMeta=payload.meta;catalogLoaded=true;$('#source-status').innerHTML=catalogMeta.sources.map(s=>`<div><strong>${esc(s.source==="e"?"短喵":s.name)}</strong> · ${s.count} 条<div class="count">最后成功采集：${catalogDate(s.successAt)}${s.error?' · 本次更新失败，保留旧数据':s.warning?' · '+esc(s.warning):''}</div></div>`).join('');populateDates();populateTags();render();renderProposals();}
+function applyPublicCatalog(payload){data=payload.items;syncReads();populatePlatforms();catalogMeta=payload.meta;catalogLoaded=true;$('#source-status').innerHTML=catalogMeta.sources.map(s=>`<div><strong>${esc(s.source==="e"?"短喵":s.name)}</strong> · ${s.count} 条<div class="count">最后成功采集：${catalogDate(s.successAt)}${s.error?' · 本次更新失败，保留旧数据':s.warning?' · '+esc(s.warning):''}</div></div>`).join('');populateDates();populateTags();render();renderProposals();}
 async function loadCatalog(force=false){if(catalogInFlight)return catalogInFlight;catalogLoading=true;$('#retry-catalog').hidden=true;if(!catalogLoaded)$('#catalog-notice').textContent='正在加载剧集目录…';catalogInFlight=(async()=>{if(!catalogLoaded){const cached=await readCachedCatalog();if(cached){applyPublicCatalog(cached);$('#catalog-notice').textContent='已显示上次目录，正在检查更新…';}}for(let attempt=0;attempt<3;attempt++){try{if(attempt)await catalogPause(attempt===1?900:2500);const {payload,stale}=await fetchCatalogPayload('/api/catalog'+(force||attempt?'?fresh='+Date.now():''));applyPublicCatalog(payload);$('#catalog-notice').textContent=stale?'正在显示最近保存的目录，最新目录暂时不可用。':'';$('#retry-catalog').hidden=!stale;await writeCachedCatalog(payload);return;}catch{}}$('#catalog-notice').textContent=catalogLoaded?'当前显示上次目录，最新目录暂时连接失败。':'目录加载暂时失败，已自动重试；请点“重试加载目录”。';$('#retry-catalog').hidden=false;})();try{await catalogInFlight;}finally{catalogInFlight=null;catalogLoading=false;render();}}
 function latestSortKey(group){const source=$('#source-filter').value;const rows=group.members.filter(m=>(!source||m.source===source)&&dateMatches(m));const day=rows.map(r=>r.date||'').sort().at(-1)||'';const current=rows.filter(r=>(r.date||'')===day);const timed=current.filter(r=>Number.isFinite(r.sortAt)&&r.sortAt>0);const preferred=(timed.length?timed:current).slice().sort((a,b)=>timed.length?(b.sortAt-a.sortAt):((a.source||'').localeCompare(b.source||'')||(a.sourceOrder??Number.MAX_SAFE_INTEGER)-(b.sourceOrder??Number.MAX_SAFE_INTEGER)))[0];return {day,time:preferred?.sortAt||0,hasTime:timed.length?1:0,source:preferred?.source||'',order:preferred?.sourceOrder??data.indexOf(preferred)};}
 function compareLatest(a,b){const x=latestSortKey(a),y=latestSortKey(b);return y.day.localeCompare(x.day)||y.hasTime-x.hasTime||y.time-x.time||x.source.localeCompare(y.source)||x.order-y.order;}
@@ -315,6 +353,7 @@ function updateVersion(record){
  return JSON.stringify([/\d+集/.test(note)?null:record.date,note]);
 }
 function flowerUnread(r){
+ if(cloudRead(r))return false;
  try{
   const stored=JSON.parse(localStorage.getItem(updateKey(r))||'null');
   if(!Array.isArray(stored))return true;
@@ -324,11 +363,12 @@ function flowerUnread(r){
 }
 function updateKey(record){return 'flower-read:'+ (account?.id||'guest')+':'+record.id;}
 function rememberCurrentUpdates(ids){
- for(const r of data)if(r.pageUpdate&&ids.includes(r.id)){
+ syncReads();const selected=new Set(ids);
+ for(const r of data)if(r.pageUpdate&&selected.has(r.id)){
   pageReadMemory.add(pageReadKey(r));
   try{localStorage.setItem(pageReadKey(r),'1');}catch{}
  }
- for(const r of data)if(r.flowerUpdate&&ids.includes(r.id)){
+ for(const r of data)if(r.flowerUpdate&&selected.has(r.id)){
   try{localStorage.setItem(updateKey(r),updateVersion(r));}catch{}
  }
 }
@@ -355,6 +395,8 @@ function acknowledgeExpansion(group){
   render();
   return;
  }
+ if(followed)rememberCurrentUpdates(group.members.map(m=>m.id));
+ if(group.members.some(pageUnread))syncReads();
  for(const record of group.members.filter(pageUnread)){
   const key=pageReadKey(record);
   pageReadMemory.add(key);
@@ -484,6 +526,7 @@ function render(){
  const endValue=$('#date-end').value;$('#open-end-date').textContent=(endValue==='same'?'同一天':endValue||'至今')+' ▾';
  const q=norm($('#q').value);const groups=groupedCatalog();
  if(watchFilter!=='want'||$('#want-kind').value!=='following')openReads.clear();
+ $('#clear-updates').hidden=!groups.some(g=>hasLibraryUpdate(g)||g.members.some(m=>pageUnread(m)&&newerThanWatch(g,m)));
  $('#want').classList?.toggle('has-update',groups.some(hasFollowUpdate));
  $('#watched').classList?.toggle('has-update',groups.some(g=>groupWatchStatus(g)==='watched'&&hasLibraryUpdate(g)));
  let items=groups.filter(d=>(!onlyFav||d.members.some(m=>saved.includes(m.id)))&&(!watchFilter||groupWatchStatus(d)===watchFilter)&&(!extraLibrary||(extraLibrary==='likes'?groupLiked(d):Number.isFinite(vaultRank(d))))&&(!$('#hide-watched').checked||groupWatchStatus(d)!=='watched')&&(!$('#hide-folded').checked||!groupFlag(d,'folded'))&&(watchFilter!=='want'||!$('#want-kind').value||($('#want-kind').value==='following'?(groupFollowing(d)||openReads.has(d.id)):!groupFollowing(d)))&&matchesCatalogFilters(d)&&(nameMatches([d.title,d.en,...d.aliases],q)||(q&&dramaPlatforms(d).some(n=>norm(n).includes(q)))));
@@ -682,7 +725,7 @@ document.addEventListener('click',event=>{if(!event.target.closest('#account-men
 function paintAccount(){paintFavoriteUndo();closeAccountMenu();$('#rename-account').hidden=!account;$('#delete-account').hidden=!account;$('#account-label').disabled=!account;$('#account-label').textContent=account?'已登录：'+account.username:'收藏可登录同步';$('#open-account').hidden=!!account;$('#logout-account').hidden=!account;$('#manage-email').hidden=!account;$('#manage-email').disabled=!emailEnabled;$('#manage-email').textContent='邮箱设置';}
 async function accountRequest(path,body){const response=await fetch(path,{method:body?'POST':'GET',cache:'no-store',...(body?{headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{})});const result=await response.json();if(!response.ok)throw Error(result.error||'账户操作失败');if(result.user?.id&&result.listTimes){if(cloudListTimes.userId!==result.user.id)cloudListTimes={userId:result.user.id,watch:{},likes:{},favorites:{}};Object.assign(cloudListTimes,result.listTimes);}return result;}
 async function adoptAccount(result,mergeGuest=true,epoch=accountEpoch){
- if(epoch!==accountEpoch)return;if(typeof result.emailEnabled==='boolean')emailEnabled=result.emailEnabled;if(Object.hasOwn(result,'emailProvider'))emailProvider=result.emailProvider;account=result.user;personal=account?emptyPersonal():copyPersonal(localPersonal);noteDrafts.clear();
+ if(epoch!==accountEpoch)return;if(typeof result.emailEnabled==='boolean')emailEnabled=result.emailEnabled;if(Object.hasOwn(result,'emailProvider'))emailProvider=result.emailProvider;account=result.user;syncReads();personal=account?emptyPersonal():copyPersonal(localPersonal);noteDrafts.clear();
  if(!account){saved=localSaved.slice();disliked=localDisliked.slice();watchState={...localWatchState};personal=copyPersonal(localPersonal);noteDrafts.clear();paintAccount();updateAccountMode();render();return;}
  let cloudDislikes=result.dislikes||[];disliked=[...new Set([...cloudDislikes,...(mergeGuest?localDisliked:[])])];
  let cloud=result.favorites||[],cloudWatch=result.watchlist||{};saved=[...new Set([...cloud,...(mergeGuest?localSaved:[])])];watchState={...(mergeGuest?localWatchState:{}),...cloudWatch};paintAccount();updateAccountMode();render();
