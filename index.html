@@ -420,7 +420,10 @@ body #browse .search-input-wrap #q{border:none!important;box-shadow:none!importa
 #browse #result :is(.vault-card,.disliked-card) .goldstar{top:81px!important}
 #browse #result .drama-info{padding-right:32px!important}
 #browse #result .compact-card .en{display:block!important;font:12px/1.5 system-ui!important;color:var(--muted);margin:4px 0 7px}
-#browse #result .compact-card .card-note-tools{display:none!important}
+#browse #result .compact-card .card-note-tools{display:block!important;margin:6px 0 0!important}
+#browse #result .compact-card .card-secondary-links{display:none!important}
+#browse #result .compact-card .drama-notes>summary{padding:3px 0;font-size:13px;color:var(--muted)}
+#browse #result .compact-card .drama-notes[open]>summary{padding-right:0}
 #browse #result .compact-card .platforms span{color:var(--muted);overflow-wrap:anywhere}
 #browse #result .compact-card .top{min-height:100px}
 #browse #result .compact-card h2{font:700 16px/1.4 system-ui!important}
@@ -435,7 +438,9 @@ html.dark :is(#refresh-catalog,#night,#open-account){background:#202630!importan
 #browse #result .card .markwatch:is([data-status=watched],[data-status=want]){padding-bottom:0!important}
 #browse #result .card:not(:has(.cover))>.top>.markwatch{top:75px;bottom:auto;right:10px}
 #browse #result .card .markwatch:not([data-status=watched]):not([data-status=want]){background:transparent!important;border-radius:0!important;box-shadow:none!important;color:white!important;text-shadow:0 1px 3px #000,0 0 5px #0009;font:bold 22px/1 Arial!important;bottom:0;right:0}
-#browse #result article.card button.goldstar{top:auto!important;bottom:10px!important;right:10px!important}
+#browse #result article.card button.goldstar{bottom:auto!important;right:10px!important}
+#browse #result article.card:is(.vault-card,.disliked-card):has(.top>.markwatch)>.top>.markwatch{top:114px}
+#browse #result article.card:is(.vault-card,.disliked-card):has(.top>.markwatch)>.top{min-height:142px}
 #browse #result .vault-order{padding-right:37px}
 #browse #result .card:not(.compact-card):not(:has(.vault-order)){padding-bottom:45px!important}
 body:has(#library-base[data-category=vault]){--wash:#f8eddc;--dim:#27231e}
