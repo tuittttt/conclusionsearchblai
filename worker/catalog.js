@@ -1,3 +1,10 @@
+function sweetCompletion(tags,episodes){
+ const states=cleanTags(tags);
+ if(states.some(t=>completionOf(t)==='未完结'))return '未完结';
+ if(states.some(t=>completionOf(t)==='已完结'))return '已完结';
+ if(states.includes('分季完结'))return '分季完结';
+ return episodes||'';
+}
 function completionOf(raw){
  const value=String(raw||'').trim();
  if(/^(?:已完结|完结|全集|全\s*\d+\s*集)$/.test(value))return '已完结';
@@ -238,6 +245,7 @@ async function getCatalog(env,force=false){
  if(typeof COMPLETION_SEED!=='undefined')for(const r of items){
   if(r.completion===undefined)r.completion=completionOf(COMPLETION_SEED[r.source==='a'?'a:'+r.sourceTitle:r.id]);
  }
+ for(const r of items)if(r.source==='b')r.completion=sweetCompletion(r.tags,r.completion);
  const groups=new Set(items.map(r=>r.autoGroup));
  const value={items,meta:{sourceRecordCount:items.length,dramaCount:groups.size,sources:['a','b','c','d',...(snapshots.e?['e']:[])].map(source=>({source,name:SOURCE_NAMES[source],count:snapshots[source]?.records.length||0,successAt:snapshots[source]?.successAt||null,sourceUpdatedAt:snapshots[source]?.sourceUpdatedAt||null,warning:snapshots[source]?.error?.match(/^(评分暂不可用|标签暂不可用)/)?snapshots[source].error:null,error:snapshots[source]?.error?.match(/^(评分暂不可用|标签暂不可用)/)?null:(snapshots[source]?.error||null)})),schedule:null}};
  liveCatalogCache={time:Date.now(),value};return value;

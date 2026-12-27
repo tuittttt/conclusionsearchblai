@@ -361,11 +361,12 @@ function acknowledgeExpansion(group){
 function completionBadge(group,detail=false){
  const states=new Map();
  for(const m of sourceEntries(group)){
-  if(!['已完结','未完结'].includes(m.completion))continue;
+  if(!['已完结','未完结','分季完结'].includes(m.completion))continue;
   if(!states.has(m.completion))states.set(m.completion,new Set());
   states.get(m.completion).add(({a:'种花',b:'甜度满分',c:'喵仔',d:'第七页',e:'短喵'})[m.source]);
  }
  if(!states.size)return '';
+ if(!detail&&states.size>1)states.delete('分季完结');
  if(states.size>1&&!detail)return '<span class="end-state mixed">已/未完结</span>';
  return [...states].map(([status,sources])=>'<span class="end-state '+(status==='已完结'?'done':'ongoing')+'">'+(states.size>1?[...sources].join('、')+' · ':'')+status+'</span>').join('');
 }
