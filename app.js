@@ -173,7 +173,16 @@ function moveCalendarMonth(delta){const date=new Date(calendarYear,calendarMonth
 function dateMatches(record){const start=$('#date-filter').value,end=$('#date-end').value==='same'?start:$('#date-end').value;return (!start&&!end)||!!record.date&&(!start||record.date>=start)&&(!end||record.date<=end);}
 function recordTags(m){return [...new Set([m.type,...(Array.isArray(m.tags)?m.tags:[])].filter(t=>typeof t==='string'||typeof t==='number').map(t=>String(t).trim()).filter(Boolean))];}
 function addSearchTag(tag,source=''){tag=String(tag||'').trim().slice(0,80);if(!tag)return;if(!selectedTags.some(t=>t.source===source&&norm(t.tag)===norm(tag)))selectedTags.push({source,tag});$('#tag-filter').value='';populateTags();page=1;render();}
-function populateTags(){const openSites=new Set([...document.querySelectorAll('[data-tag-site][open]')].map(d=>d.dataset.tagSite));$('#tag-groups').innerHTML=['a','b','c','d','e'].map(source=>{const tags=[...new Set(data.filter(m=>m.source===source).flatMap(recordTags))].sort((a,b)=>a.localeCompare(b,'zh-CN'));return `<details class="tag-site" data-tag-site="${source}" ${openSites.has(source)?'open':''}><summary>${esc(SOURCE_NAMES[source])} · ${tags.length} 个标签</summary><div class="tag-options">${tags.length?tags.map(tag=>`<button type="button" data-source-tag="${source}" data-tag="${esc(tag)}" aria-pressed="${selectedTags.some(t=>t.source===source&&t.tag===tag)}">${esc(tag)}</button>`).join(''):'<span class="count">暂无可用标签</span>'}</div></details>`;}).join('');$('#selected-tags').innerHTML=selectedTags.map((t,i)=>`<button type="button" data-remove-tag="${i}" aria-label="移除标签 ${esc(t.tag)}">${t.source?esc(SOURCE_NAMES[t.source])+'：':''}${esc(t.tag)} ×</button>`).join('');$('#tag-selection-count').textContent=selectedTags.length?'已选 '+selectedTags.length+' 个标签':'选择标签';document.querySelectorAll('[data-source-tag]').forEach(b=>b.onclick=()=>{const at=selectedTags.findIndex(t=>t.source===b.dataset.sourceTag&&t.tag===b.dataset.tag);if(at>=0){selectedTags.splice(at,1);populateTags();page=1;render();}else addSearchTag(b.dataset.tag,b.dataset.sourceTag);});document.querySelectorAll('[data-remove-tag]').forEach(b=>b.onclick=()=>{selectedTags.splice(Number(b.dataset.removeTag),1);populateTags();page=1;render();});}
+function populateTags(){
+ const completion=$('#completion-filter').value;
+ document.querySelectorAll('[data-quick-state]').forEach(b=>{
+  b.setAttribute('aria-pressed',String(b.dataset.quickState===completion));
+  b.onclick=()=>{
+   $('#completion-filter').value=b.dataset.quickState===completion?'':b.dataset.quickState;
+   populateTags();page=1;render();
+  };
+ });
+ const openSites=new Set([...document.querySelectorAll('[data-tag-site][open]')].map(d=>d.dataset.tagSite));$('#tag-groups').innerHTML=['a','b','c','d','e'].map(source=>{const tags=[...new Set(data.filter(m=>m.source===source).flatMap(recordTags))].sort((a,b)=>a.localeCompare(b,'zh-CN'));return `<details class="tag-site" data-tag-site="${source}" ${openSites.has(source)?'open':''}><summary>${esc(SOURCE_NAMES[source])} · ${tags.length} 个标签</summary><div class="tag-options">${tags.length?tags.map(tag=>`<button type="button" data-source-tag="${source}" data-tag="${esc(tag)}" aria-pressed="${selectedTags.some(t=>t.source===source&&t.tag===tag)}">${esc(tag)}</button>`).join(''):'<span class="count">暂无可用标签</span>'}</div></details>`;}).join('');$('#selected-tags').innerHTML=selectedTags.map((t,i)=>`<button type="button" data-remove-tag="${i}" aria-label="移除标签 ${esc(t.tag)}">${t.source?esc(SOURCE_NAMES[t.source])+'：':''}${esc(t.tag)} ×</button>`).join('');$('#tag-selection-count').textContent=selectedTags.length?'已选 '+(selectedTags.length+Number(!!completion))+' 个标签':completion||'选择标签';document.querySelectorAll('[data-source-tag]').forEach(b=>b.onclick=()=>{const at=selectedTags.findIndex(t=>t.source===b.dataset.sourceTag&&t.tag===b.dataset.tag);if(at>=0){selectedTags.splice(at,1);populateTags();page=1;render();}else addSearchTag(b.dataset.tag,b.dataset.sourceTag);});document.querySelectorAll('[data-remove-tag]').forEach(b=>b.onclick=()=>{selectedTags.splice(Number(b.dataset.removeTag),1);populateTags();page=1;render();});}
 function splitPlatforms(raw){
  return [...new Set(String(raw||'').split(/[、,，;；|｜／\/]+/).map(v=>v.trim()).filter(Boolean).map(v=>v.toLowerCase()==='reel.ai'?'Reel.AI':v))];
 }
@@ -215,6 +224,8 @@ function matchesCatalogFilters(d){
  if($('#platform-filter')?.value&&!dramaPlatforms(d).some(n=>chosenPlatforms().includes(n)))return false;
  const source=$('#source-filter').value,query=norm($('#tag-filter').value),min=Number($('#min-rating').value)||0;
  if($('#date-filter').value&&$('#date-end').value&&$('#date-end').value!=='same'&&$('#date-filter').value>$('#date-end').value)return false;
+ const completion=$('#completion-filter').value;
+ if(completion&&!d.members.some(m=>!m.versionOnly&&(!source||source===m.source)&&m.completion===completion))return false;
  const hideUnrated=$('#hide-unrated').checked;
  if(!source&&(min||hideUnrated)){
   const rated=d.members.filter(m=>!m.versionOnly&&m.score?.[0]>0);
@@ -266,9 +277,9 @@ function setupFlowerHost(){
   render();
  };
 }
-function sourceNameLink(m,onlyMew){
+function sourceNameLink(m){
  const mew=m.source==='e',copy=m.source==='b'||m.source==='d';
- if(mew&&((!m.score&&!onlyMew)||!/^[1-9][0-9]*$/.test(m.sourceId)))return `<span class="source-name">短喵</span>`;
+ if(mew&&!/^[1-9][0-9]*$/.test(m.sourceId))return `<span class="source-name">短喵</span>`;
  let url=mew?'https://www.shortmew.cn/dramas/'+m.sourceId:'/go/'+m.linkKey;
  if(m.source==='a'&&m.sourceTitle){
   const title=encodeURIComponent(m.sourceTitle);
@@ -279,7 +290,7 @@ function sourceNameLink(m,onlyMew){
 function sourceRows(d){
  return sourceEntries(d).map(m=>{
  const n=m.resources?.length||0;
- const link=sourceNameLink(m,m.source==='e'&&d.members.every(x=>x.source==='e'||x.versionOnly)).replace('在云的背面种花','种花').replace('甜度满分小剧院','甜度满分').replace('喵仔的剧集库','喵仔').replace('风停在第七页 · PageVII','第七页');
+ const link=sourceNameLink(m).replace('在云的背面种花','种花').replace('甜度满分小剧院','甜度满分').replace('喵仔的剧集库','喵仔').replace('风停在第七页 · PageVII','第七页');
  return `<div class="slrow"><div>${link}</div><div>${m.score?`<b>★ ${m.score[0].toFixed(1)}</b> <small>${m.score[1]} 人评分</small>`:'暂无评分'}</div><button type="button" class="${n?'drivebtn':''}" data-sheet-id="${esc(m.id)}" data-key="${esc(d.id)}">${n?'资源 '+n:'详情'} ›</button></div>`;
  }).join('');
 }
@@ -407,9 +418,9 @@ function toggleDrama(id){
  if(opening)acknowledgeExpansion(groupedCatalog().find(g=>g.id===id));
  else openReads.delete(id);
  if($('#display-mode').value==='summary'){if(expandedCards.has(id))expandedCards.delete(id);else expandedCards.add(id);render();return;}const compact=collapsedCards.has(id)||($('#display-mode').value==='compact'&&!expandedCards.has(id));if(compact){collapsedCards.delete(id);expandedCards.add(id);}else{expandedCards.delete(id);collapsedCards.add(id);}render();}
-const browseFields=['q','platform-filter','source-filter','date-filter','date-end','min-rating','tag-filter','sort-filter','want-kind'];
+const browseFields=['q','completion-filter','platform-filter','source-filter','date-filter','date-end','min-rating','tag-filter','sort-filter','want-kind'];
 function saveBrowseState(){try{sessionStorage.setItem('drama-browse-state',JSON.stringify({values:Object.fromEntries(browseFields.map(id=>[id,$('#'+id).value])),tags:selectedTags,onlyFav,watchFilter,extraLibrary,hideFolded:$('#hide-folded').checked,hideWatched:$('#hide-watched').checked}));}catch{}}
-function restoreBrowseState(){try{const state=JSON.parse(sessionStorage.getItem('drama-browse-state')||'null');if(!state||typeof state!=='object')return;for(const id of browseFields){const value=state.values?.[id];if(typeof value!=='string'||value.length>500)continue;if(id==='source-filter'&&!['','a','b','c','d','e'].includes(value))continue;if(id==='sort-filter'&&!['latest','rating'].includes(value))continue;if(id==='want-kind'&&!['','following','unwatched'].includes(value))continue;if(id==='date-filter'&&value&&!/^\d{4}-\d{2}-\d{2}$/.test(value))continue;if(id==='date-end'&&!['','same'].includes(value)&&!/^\d{4}-\d{2}-\d{2}$/.test(value))continue;if(id==='date-end'&&/^\d{4}-\d{2}-\d{2}$/.test(value))$('#date-end').innerHTML+='<option value="'+value+'">'+value+'</option>';$('#'+id).value=value;}selectedTags.splice(0,selectedTags.length,...(Array.isArray(state.tags)?state.tags.filter(t=>t&&typeof t.tag==='string'&&t.tag.length<=80&&['','a','b','c','d','e'].includes(t.source)).slice(0,100):[]));onlyFav=state.onlyFav===true;watchFilter=['watched','want'].includes(state.watchFilter)?state.watchFilter:'';extraLibrary=['likes','vault'].includes(state.extraLibrary)?state.extraLibrary:'';$('#hide-watched').checked=state.hideWatched===true;$('#hide-folded').checked=state.hideFolded===true;}catch{}}
+function restoreBrowseState(){try{const state=JSON.parse(sessionStorage.getItem('drama-browse-state')||'null');if(!state||typeof state!=='object')return;for(const id of browseFields){const value=state.values?.[id];if(typeof value!=='string'||value.length>500)continue;if(id==='completion-filter'&&!['','已完结','未完结'].includes(value))continue;if(id==='source-filter'&&!['','a','b','c','d','e'].includes(value))continue;if(id==='sort-filter'&&!['latest','rating'].includes(value))continue;if(id==='want-kind'&&!['','following','unwatched'].includes(value))continue;if(id==='date-filter'&&value&&!/^\d{4}-\d{2}-\d{2}$/.test(value))continue;if(id==='date-end'&&!['','same'].includes(value)&&!/^\d{4}-\d{2}-\d{2}$/.test(value))continue;if(id==='date-end'&&/^\d{4}-\d{2}-\d{2}$/.test(value))$('#date-end').innerHTML+='<option value="'+value+'">'+value+'</option>';$('#'+id).value=value;}selectedTags.splice(0,selectedTags.length,...(Array.isArray(state.tags)?state.tags.filter(t=>t&&typeof t.tag==='string'&&t.tag.length<=80&&['','a','b','c','d','e'].includes(t.source)).slice(0,100):[]));onlyFav=state.onlyFav===true;watchFilter=['watched','want'].includes(state.watchFilter)?state.watchFilter:'';extraLibrary=['likes','vault'].includes(state.extraLibrary)?state.extraLibrary:'';$('#hide-watched').checked=state.hideWatched===true;$('#hide-folded').checked=state.hideFolded===true;}catch{}}
 function renderAppliedFilters(){
  const chips=[];
  function add(key,label){
@@ -418,6 +429,8 @@ function renderAppliedFilters(){
  const source=$('#source-filter').value,min=$('#min-rating').value;
  const sites={a:'种花',b:'甜度',c:'喵仔',d:'第七页',e:'短喵'};
  if(source)add('source-filter',sites[source]);
+ const completion=$('#completion-filter').value;
+ if(completion)add('completion-filter',completion);
  if(min)add('min-rating',`评分 > ${min}`);
  const start=$('#date-filter').value,end=$('#date-end').value;
  if(start)add('date-filter',start+(end==='same'||end===start?'':end?' 至 '+end:' 至今'));
@@ -435,7 +448,7 @@ $('#applied-filters').onclick=e=>{
   $('#platform-filter').value=chosenPlatforms().filter((_,j)=>j!==Number(i)).join('、');
   syncPlatformLabel();
  }else if(kind==='tag')selectedTags.splice(Number(i),1);
- else if(['date-filter','source-filter','min-rating','tag-filter'].includes(kind)){
+ else if(['date-filter','source-filter','min-rating','tag-filter','completion-filter'].includes(kind)){
   $('#'+kind).value='';
   if(kind==='date-filter')$('#date-end').value='same';
  }
@@ -637,7 +650,7 @@ $('#platform-apply').onclick=()=>{
  $('#platform-filter').value=[...draftPlatforms].join('、');
  syncPlatformLabel();$('#platform-dialog').close();page=1;render();
 };
-$('#clear-filters').onclick=()=>{$('#hide-unrated').checked=false;try{localStorage.removeItem('drama-hide-unrated')}catch{}$('#platform-filter').value='';syncPlatformLabel();$('#hide-folded').checked=false;$('#want-kind').value='';try{localStorage.removeItem('drama-hide-folded');}catch{}$('#hide-watched').checked=false;try{localStorage.removeItem('drama-hide-watched');}catch{}$('#source-filter').value='';$('#date-filter').value='';$('#date-end').value='same';selectedTags.length=0;$('#tag-filter').value='';$('#min-rating').value='';populateDates();populateTags();page=1;render();};
+$('#clear-filters').onclick=()=>{$('#completion-filter').value='';$('#hide-unrated').checked=false;try{localStorage.removeItem('drama-hide-unrated')}catch{}$('#platform-filter').value='';syncPlatformLabel();$('#hide-folded').checked=false;$('#want-kind').value='';try{localStorage.removeItem('drama-hide-folded');}catch{}$('#hide-watched').checked=false;try{localStorage.removeItem('drama-hide-watched');}catch{}$('#source-filter').value='';$('#date-filter').value='';$('#date-end').value='same';selectedTags.length=0;$('#tag-filter').value='';$('#min-rating').value='';populateDates();populateTags();page=1;render();};
 $('#open-end-date').onclick=openEndDate;$('#calendar-end-same').onclick=()=>chooseEndDate('same');$('#calendar-end-now').onclick=()=>chooseEndDate('');bindDoubleBlank($('#date-calendar'),event=>{const box=$('#date-calendar').getBoundingClientRect();return event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom;},closeDateCalendar);
 $('#open-date-calendar').onclick=openDateCalendar;$('#close-date-calendar').onclick=closeDateCalendar;$('#calendar-prev').onclick=()=>moveCalendarMonth(-1);$('#calendar-next').onclick=()=>moveCalendarMonth(1);$('#calendar-year').onchange=()=>{calendarYear=Number($('#calendar-year').value);drawDateCalendar();};$('#calendar-month').onchange=()=>{calendarMonth=Number($('#calendar-month').value);drawDateCalendar();};$('#calendar-today').onclick=()=>chooseCalendarDay(calendarToday());$('#calendar-clear').onclick=()=>{$('#reset-date').onclick();closeDateCalendar();};
 function submitPageJump(event,input){event.preventDefault();const requested=Number(input.value),maximum=Number(input.max)||1;if(!Number.isInteger(requested)||requested<1||requested>maximum)return;page=requested;render();$('#catalog-summary').scrollIntoView({block:'start'});}
