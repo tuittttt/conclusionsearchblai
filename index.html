@@ -438,7 +438,9 @@ html.dark :is(#refresh-catalog,#night,#open-account){background:#202630!importan
 #browse #result .card .markwatch:is([data-status=watched],[data-status=want]){padding-bottom:0!important}
 #browse #result .card:not(:has(.cover))>.top>.markwatch{top:75px;bottom:auto;right:10px}
 #browse #result .card .markwatch:not([data-status=watched]):not([data-status=want]){background:transparent!important;border-radius:0!important;box-shadow:none!important;color:white!important;text-shadow:0 1px 3px #000,0 0 5px #0009;font:bold 22px/1 Arial!important;bottom:0;right:0}
-#browse #result article.card button.goldstar{bottom:auto!important;right:10px!important}
+#browse #result article.card button.goldstar{top:var(--star-anchor,95px)!important;bottom:auto!important;right:10px!important}
+#browse #result article.card.compact-card:not(:has(.drama-notes[open])) button.goldstar{top:auto!important;bottom:10px!important}
+#browse #result article.card.compact-card .drama-notes>summary{padding-right:36px!important}
 #browse #result article.card:is(.vault-card,.disliked-card):has(.top>.markwatch)>.top>.markwatch{top:114px}
 #browse #result article.card:is(.vault-card,.disliked-card):has(.top>.markwatch)>.top{min-height:142px}
 #browse #result .vault-order{padding-right:37px}
