@@ -3,7 +3,7 @@ const randomAccountToken=()=>Array.from(crypto.getRandomValues(new Uint8Array(32
 const equalAccountHash=(a,b)=>{if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let n=0;for(let i=0;i<a.length;i++)n|=a.charCodeAt(i)^b.charCodeAt(i);return n===0;};
 async function accountPasswordHash(password,salt){const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']);const result=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode(salt),iterations:100000},key,256);return Array.from(new Uint8Array(result),b=>b.toString(16).padStart(2,'0')).join('');}
 async function accountEndpoint(request,env){
- const path=new URL(request.url).pathname;if(!['/api/account','/api/account/register','/api/account/login','/api/account/logout','/api/account/recover','/api/account/favorites','/api/account/dislikes','/api/account/watchlist','/api/account/personal','/api/account/rename','/api/account/delete','/api/account/email/send','/api/account/email/bind','/api/account/email/reset','/api/account/firebase/register','/api/account/firebase/bind','/api/account/firebase/reset-email','/api/account/firebase/action'].includes(path))return null;
+ const path=new URL(request.url).pathname;if(!['/api/account/mail','/api/account','/api/account/register','/api/account/login','/api/account/logout','/api/account/recover','/api/account/favorites','/api/account/dislikes','/api/account/watchlist','/api/account/personal','/api/account/rename','/api/account/delete','/api/account/email/send','/api/account/email/bind','/api/account/email/reset','/api/account/firebase/register','/api/account/firebase/bind','/api/account/firebase/reset-email','/api/account/firebase/action'].includes(path))return null;
  const pendingCookies=[];let managementStage='';
  const reply=async(body,status=200,cookie,maxAge=2592000)=>{if(body.user?.id){const id=body.user.id;body.listTimes={};if(body.watchlist)body.listTimes.watch=Object.fromEntries((await env.DB.prepare('SELECT drama_id,updated_at FROM account_watchlist WHERE account_id=?').bind(id).all()).results.map(r=>[r.drama_id,r.updated_at]));if(body.favorites)body.listTimes.favorites=Object.fromEntries((await env.DB.prepare('SELECT drama_id,created_at FROM account_favorites WHERE account_id=?').bind(id).all()).results.map(r=>[r.drama_id,r.created_at]));if(body.personal)body.listTimes.likes=Object.fromEntries((await env.DB.prepare('SELECT drama_id,liked_at FROM account_personal WHERE account_id=? AND liked=1').bind(id).all()).results.map(r=>[r.drama_id,r.liked_at]));}const r=json(body,status);if(cookie!==undefined)r.headers.set('set-cookie',`${ACCOUNT_COOKIE}=${cookie}; Path=/; Max-Age=${cookie?maxAge:0}; HttpOnly; Secure; SameSite=Lax`);for(const value of pendingCookies)r.headers.append('set-cookie',value);return r;};
  const importedTime=(times,id)=>Number.isSafeInteger(times?.[id])&&times[id]>0&&times[id]<=Date.now()+300000?times[id]:0;
@@ -20,6 +20,7 @@ async function accountEndpoint(request,env){
   if(request.headers.get('origin')!==new URL(request.url).origin)return reply({error:'请从本站操作'},403);
   if(!(request.headers.get('content-type')||'').startsWith('application/json'))return reply({error:'需要 JSON 请求'},415);
   if(Number(request.headers.get('content-length')||0)>32768)return reply({error:'请求内容过长'},413);const text=await request.text();if(text.length>32768)return reply({error:'请求内容过长'},413);let body;try{body=JSON.parse(text);}catch{return reply({error:'请求格式不正确'},400);}if(!body||typeof body!=='object'||Array.isArray(body))return reply({error:'请求格式不正确'},400);
+  if(path==='/api/account/mail')return await siteMailbox(env,request,body,session,reply);
   if(path==='/api/account/firebase/register')return reply(await firebaseStartRegistration(request,env,body));
   if(path==='/api/account/firebase/bind'){const result=await firebaseBindEmail(request,env,body,await session());if(result.verificationPending)return reply(result);if(result.alreadyBound)return reply({user:result.user,favorites:await favorites(result.user.id),dislikes:await dislikes(result.user.id),watchlist:await watchlist(result.user.id),emailEnabled:true,emailProvider:'firebase'});return signedIn(result.user,undefined,result.identity);}
   if(path==='/api/account/firebase/reset-email'){const email=normalizeAccountEmail(body.email);if(!validAccountEmail(email))return reply({error:'请填写有效邮箱'},400);await accountEmailLimit(env,'firebase-reset:'+await digest(request.headers.get('cf-connecting-ip')||'unknown'),5,now);await accountEmailLimit(env,'firebase-reset-email:'+await digest(email),5,now);await accountEmailLimit(env,'firebase-mail-total',90,now,86400000);await accountEmailLimit(env,'firebase-reset-minute:'+await digest(email),1,now,60000);try{await firebaseRequest(env,'sendOobCode',{requestType:'PASSWORD_RESET',email,continueUrl:new URL(request.url).origin});}catch(error){if(!['EMAIL_NOT_FOUND','INVALID_LOGIN_CREDENTIALS'].includes(error.firebaseCode))throw error;}return reply({message:'如果该邮箱已注册，找回密码的邮件将发送到该邮箱。请点击邮件中的链接设置新密码，然后返回登录。'});}
@@ -84,4 +85,40 @@ async function accountEndpoint(request,env){
   }
   const candidate=await accountPasswordHash(password,existing?.password_salt||'0000000000000000000000000000000000000000000000000000000000000000');if(!existing||!equalAccountHash(candidate,existing.password_hash))return reply({error:'用户名或密码不正确'},401);return signedIn(existing);
  }catch(error){if(error?.publicStatus)return reply({error:error.message},error.publicStatus);console.error('Account service failure',String(error?.message||'').slice(0,100));const message=String(error?.message||''),reason=/foreign key/i.test(message)?'foreign_key':/no such table/i.test(message)?'missing_table':/no such column/i.test(message)?'missing_column':/D1_TYPE|unsupported type/i.test(message)?'binding_type':/not authorized|SQLITE_AUTH/i.test(message)?'query_rejected':/NOT NULL/i.test(message)?'required_value':/bind|parameter/i.test(message)?'binding':/SQLITE|D1_ERROR/i.test(message)?'database':'runtime';return reply({error:'账户服务暂时不可用，请稍后重试',...(managementStage?{code:managementStage+'_'+reason}:{})},503);}
+}
+let mailSchemaReady=false;
+async function siteMailbox(env,request,body,session,reply){
+ const db=env.DB,now=Date.now();
+ if(!mailSchemaReady){
+  await db.batch([
+   db.prepare("CREATE TABLE IF NOT EXISTS site_owner (slot INTEGER PRIMARY KEY CHECK(slot=1),uid TEXT NOT NULL)"),
+   db.prepare("CREATE TABLE IF NOT EXISTS site_mail (id INTEGER PRIMARY KEY AUTOINCREMENT,sender TEXT,content TEXT NOT NULL,sent INTEGER NOT NULL,seen INTEGER NOT NULL DEFAULT 0,limiter TEXT NOT NULL)"),
+   db.prepare("CREATE INDEX IF NOT EXISTS mail_limit ON site_mail(limiter,sent)"),
+   db.prepare("CREATE INDEX IF NOT EXISTS mail_read ON site_mail(seen,id)")
+  ]);
+  // Bootstrap only from the pre-deployment account. Never transfer on rename or deletion.
+  await db.prepare("INSERT OR IGNORE INTO site_owner(slot,uid) SELECT 1,id FROM accounts WHERE username_key=? AND created_at<?").bind('tuittttt',1798334834000).run();
+  mailSchemaReady=true;
+ }
+ const user=await session();
+ if(body.action==='send'){
+  const content=typeof body.content==='string'?body.content.trim():'';
+  if(!content||content.length>500)return reply({error:'请填写 1 至 500 字的留言'},400);
+  const limiter=await digest('mail:'+Math.floor(now/86400000)+':'+(request.headers.get('CF-Connecting-IP')||'local'));
+  const result=await db.prepare('INSERT INTO site_mail(sender,content,sent,limiter) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM site_mail WHERE limiter=? AND sent>?)<3 RETURNING id').bind(user?.username||null,content,now,limiter,limiter,now-600000).first();
+  if(!result)return reply({error:'留言较频繁，请稍后再试'},429);
+  return reply({ok:true});
+ }
+ const owner=!!user&&(await db.prepare('SELECT uid FROM site_owner WHERE slot=1').first())?.uid===user.id;
+ if(body.action==='access')return reply({owner});
+ if(!owner)return reply({error:'仅站长可查看'},403);
+ if(body.action==='read'&&Number.isSafeInteger(body.id)){
+  await db.prepare('UPDATE site_mail SET seen=1 WHERE id=?').bind(body.id).run();
+  return reply({ok:true});
+ }
+ if(body.action!=='inbox')return reply({error:'操作无效'},400);
+ const before=Number.isSafeInteger(body.before)?body.before:Number.MAX_SAFE_INTEGER;
+ const stats=await db.prepare("SELECT (SELECT COUNT(*) FROM accounts) AS users,(SELECT COUNT(*) FROM account_favorites) AS favorites,(SELECT COUNT(*) FROM account_watchlist WHERE status='want') AS wants,(SELECT COUNT(*) FROM site_mail WHERE seen=0) AS unread").first();
+ const rows=(await db.prepare('SELECT id,sender,content,sent,seen FROM site_mail WHERE id<? '+(body.unread?'AND seen=0 ':'')+'ORDER BY id DESC LIMIT 16').bind(before).all()).results;
+ return reply({stats,rows:rows.slice(0,15),more:rows.length>15});
 }
