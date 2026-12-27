@@ -107,6 +107,7 @@ async function siteMailbox(env,request,body,session,reply){
  const db=env.DB,now=Date.now();
  if(!mailSchemaReady){
   await db.batch([
+   db.prepare("CREATE TABLE IF NOT EXISTS site_notice(slot INTEGER PRIMARY KEY CHECK(slot=1),title TEXT NOT NULL,content TEXT NOT NULL,updated INTEGER NOT NULL,revision INTEGER NOT NULL)"),
    db.prepare("CREATE TABLE IF NOT EXISTS site_owner (slot INTEGER PRIMARY KEY CHECK(slot=1),uid TEXT NOT NULL)"),
    db.prepare("CREATE TABLE IF NOT EXISTS site_mail (id INTEGER PRIMARY KEY AUTOINCREMENT,sender TEXT,content TEXT NOT NULL,sent INTEGER NOT NULL,seen INTEGER NOT NULL DEFAULT 0,limiter TEXT NOT NULL)"),
    db.prepare("CREATE INDEX IF NOT EXISTS mail_limit ON site_mail(limiter,sent)"),
@@ -126,6 +127,19 @@ async function siteMailbox(env,request,body,session,reply){
   return reply({ok:true});
  }
  const owner=!!user&&(await db.prepare('SELECT uid FROM site_owner WHERE slot=1').first())?.uid===user.id;
+ if(body.action==='notice'){
+  const notice=await db.prepare('SELECT title,content,updated,revision FROM site_notice WHERE slot=1').first();
+  return reply({owner,notice:notice||{revision:0,title:'剧集汇安卓版下载',content:'点击下方链接下载安装包。安装后，可以在手机桌面添加剧集汇小部件，查看榜单和待看剧集。'}});
+ }
+ if(body.action==='publish'){
+  if(!owner)return reply({error:'仅站长可发布公告'},403);
+  const title=typeof body.title==='string'?body.title.trim():'',content=typeof body.content==='string'?body.content.trim():'';
+  if(!title||title.length>60||!content||content.length>2000||!Number.isSafeInteger(body.revision))return reply({error:'请填写标题和正文，标题最多 60 字，正文最多 2000 字'},400);
+  const notice=await (body.revision===0
+   ?db.prepare('INSERT OR IGNORE INTO site_notice VALUES(1,?,?,?,1) RETURNING *').bind(title,content,now)
+   :db.prepare('UPDATE site_notice SET title=?,content=?,updated=?,revision=revision+1 WHERE slot=1 AND revision=? RETURNING *').bind(title,content,now,body.revision)).first();
+  return notice?reply({notice}):reply({error:'公告已在其他设备修改，请复制草稿后重新打开公告'},409);
+ }
  if(body.action==='access')return reply({owner});
  if(!owner)return reply({error:'仅站长可查看'},403);
  if(body.action==='read'&&Number.isSafeInteger(body.id)){
