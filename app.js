@@ -25,7 +25,33 @@ function toggleLike(group,button){return updatePersonal({operation:'like',ids:gr
 function toggleVault(group,button){return updatePersonal({operation:'vault',ids:group.members.map(m=>m.id),value:!Number.isFinite(vaultRank(group))},button);}
 function moveVault(group,direction,button){const list=vaultGroups(),index=list.findIndex(g=>g.id===group.id),next=index+(direction==='up'?-1:1);if(next<0||next>=list.length)return;const before=direction==='up'?list[next]:list[next+1];return updatePersonal({operation:'move',ids:group.members.map(m=>m.id).filter(id=>personal.vault.includes(id)),beforeId:before?personal.vault.find(id=>before.members.some(m=>m.id===id)):null},button);}
 function moveVaultTo(group,rank,button){const list=vaultGroups(),index=list.findIndex(g=>g.id===group.id);if(!Number.isInteger(rank)||rank<1||rank>list.length){$('#account-sync-status').textContent='请输入 1～'+list.length+' 之间的整数排名';return Promise.resolve();}if(rank===index+1)return Promise.resolve();const rest=list.filter(g=>g.id!==group.id),before=rest[rank-1];return updatePersonal({operation:'move',ids:group.members.map(m=>m.id).filter(id=>personal.vault.includes(id)),beforeId:before?personal.vault.find(id=>before.members.some(m=>m.id===id)):null},button);}
-function bindPersonalButtons(groups){document.querySelectorAll('[data-delete-manual]').forEach(b=>b.onclick=()=>openDeleteManual(b.dataset.deleteManual));document.querySelectorAll('[data-edit-manual]').forEach(b=>b.onclick=()=>openManualDrama(b.dataset.editManual));document.querySelectorAll('[data-vault-rank-form]').forEach(form=>form.onsubmit=event=>{event.preventDefault();moveVaultTo(groups.find(g=>g.id===form.dataset.vaultRankForm),Number(form.querySelector('[data-vault-rank]').value),form.querySelector('button'));});document.querySelectorAll('[data-like]').forEach(b=>b.onclick=()=>toggleLike(groups.find(g=>g.id===b.dataset.like),b));document.querySelectorAll('[data-vault]').forEach(b=>b.onclick=()=>toggleVault(groups.find(g=>g.id===b.dataset.vault),b));document.querySelectorAll('[data-vault-move]').forEach(b=>b.onclick=()=>moveVault(groups.find(g=>g.id===b.dataset.vaultMove),b.dataset.direction,b));document.querySelectorAll('[data-note-input]').forEach(input=>input.oninput=()=>{input.value=Array.from(input.value).slice(0,100).join('');noteDrafts.set(input.dataset.noteInput,input.value);document.querySelector(`[data-note-count="${input.dataset.noteInput}"]`).textContent=Array.from(input.value).length+'/100';});document.querySelectorAll('[data-save-note]').forEach(b=>b.onclick=()=>{const group=groups.find(g=>g.id===b.dataset.saveNote),text=document.querySelector(`[data-note-input="${group.id}"]`).value;if(Array.from(text).length>100){$('#account-sync-status').textContent='备注不能超过 100 字';return;}updatePersonal({operation:'note',ids:group.members.map(m=>m.id),text},b);});}
+function bindPersonalButtons(groups){document.querySelectorAll('[data-delete-manual]').forEach(b=>b.onclick=()=>openDeleteManual(b.dataset.deleteManual));document.querySelectorAll('[data-edit-manual]').forEach(b=>b.onclick=()=>openManualDrama(b.dataset.editManual));document.querySelectorAll('[data-vault-rank-form]').forEach(form=>form.onsubmit=event=>{event.preventDefault();moveVaultTo(groups.find(g=>g.id===form.dataset.vaultRankForm),Number(form.querySelector('[data-vault-rank]').value),form.querySelector('button'));});document.querySelectorAll('[data-like]').forEach(b=>b.onclick=()=>toggleLike(groups.find(g=>g.id===b.dataset.like),b));document.querySelectorAll('[data-vault]').forEach(b=>b.onclick=()=>toggleVault(groups.find(g=>g.id===b.dataset.vault),b));document.querySelectorAll('[data-vault-move]').forEach(b=>b.onclick=()=>moveVault(groups.find(g=>g.id===b.dataset.vaultMove),b.dataset.direction,b));bindNoteEditors($('#result'),groups);}
+function bindNoteEditors(root,groups){
+ root.querySelectorAll('.drama-notes').forEach(editor=>{
+  const input=editor.querySelector('[data-note-input]'),button=editor.querySelector('[data-save-note]'),count=editor.querySelector('[data-note-count]');
+  const group=groups.find(g=>g.id===input.dataset.noteInput);
+  if(!group)return;
+  input.oninput=()=>{
+   input.value=Array.from(input.value).slice(0,100).join('');
+   noteDrafts.set(group.id,input.value);
+   for(const field of document.querySelectorAll('[data-note-input]')){
+    if(field.dataset.noteInput!==group.id)continue;
+    if(field!==input)field.value=input.value;
+    field.closest('.drama-notes').querySelector('[data-note-count]').textContent=Array.from(input.value).length+'/100';
+   }
+  };
+  button.onclick=async()=>{
+   input.readOnly=true;
+   const ok=await updatePersonal({operation:'note',ids:group.members.map(m=>m.id),text:input.value},button);
+   input.readOnly=false;button.disabled=false;
+   if(!ok){count.textContent=$('#account-sync-status').textContent||'保存失败';return}
+   const text=groupNote(group);
+   input.value=text;
+   editor.querySelector('summary').textContent=text?'备注 · 已添加':'添加备注';
+   count.textContent=(text?'已保存 · ':'已清除 · ')+Array.from(text).length+'/100';
+  };
+ });
+}
 
 const expandedCards=new Set(),collapsedCards=new Set();
 let data=[],catalogMeta=null,catalogLoaded=false,catalogLoading=true,page=1;
