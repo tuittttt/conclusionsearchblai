@@ -15,6 +15,16 @@ const SOURCE_NAMES={a:'在云的背面种花',b:'甜度满分小剧院',c:'喵�
 const SOURCE_URLS={a:'https://aishort.cloudofflowers.com/',b:'https://www.tdmf.top/',c:'https://mztj666.com/',d:'https://www.pagevii.com/',e:'https://www.shortmew.cn/'};
 const keyName=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[’‘]/g,"'").replace(/[\p{P}\p{Z}\s]/gu,'');
 function safeURL(raw,base){if(typeof raw!=='string'||!raw.trim())return null;try{const u=new URL(raw,base);return u.protocol==='https:'?u.href:null;}catch{return null;}}
+const flowerPunctuation=/[：，！？。“”‘’…（）]/;
+function flowerNames(raw){
+ const title=String(raw||'').trim();
+ // A full-width punctuation mark can belong to the English subtitle.
+ const suffix=title.match(/\s+([A-Za-z0-9][A-Za-z0-9\s’'.,!?&:+()–—/：，！？。“”‘’…（）-]*)$/u);
+ if(suffix&&flowerPunctuation.test(suffix[1])&&/[A-Za-z]{2}/.test(suffix[1])&&/\p{Script=Han}/u.test(title.slice(0,suffix.index))){
+  return displayNames(title,suffix[1]);
+ }
+ return displayNames(title);
+}
 function displayNames(title,en=''){
  title=String(title||'').trim();en=String(en||'').trim();
  if(!en){const m=title.match(/([A-Za-z0-9][A-Za-z0-9\s’'.,!?&:+()\-–—/]*[A-Za-z0-9!?])$/);if(m){en=m[1].trim();if(en.length<4)en='';}}
@@ -58,7 +68,7 @@ async function normalizeFlower(raw,reviews,fetchedAt,previous=[],tagData=null,ba
  const summaryScores=new Map((ratingsReady&&Array.isArray(reviews.dramas)?reviews.dramas:[]).map(r=>[String(r.id),scoreValue(Number(r.sum)/Number(r.count),r.count)]));
  const matchedScores=new Map();for(const title of catalogKeys){const exact=ratingEntries.filter(r=>r.key===title);if(exact.length===1){matchedScores.set(title,exact[0].value);continue;}if(exact.length)continue;const candidates=ratingEntries.filter(r=>r.key.length>=4&&title.startsWith(r.key)&&catalogKeys.filter(t=>t.startsWith(r.key)).length===1&&ratingEntries.filter(other=>other.key.startsWith(r.key)).length===1);if(candidates.length===1)matchedScores.set(title,candidates[0].value);}
  return uniqueFlowerRows(await Promise.all(raw.items.filter(x=>x.title).map(async (x,sourceOrder)=>{
-  const names=displayNames(x.title),legacy=keyName(names.en)===keyName("The CEO's Manservant")?'ceo':keyName(names.en)===keyName('Signed By My Dangerous Agent')?'agent':null;
+  const names=flowerNames(x.title),legacy=keyName(names.en)===keyName("The CEO's Manservant")?'ceo':keyName(names.en)===keyName('Signed By My Dangerous Agent')?'agent':null;
   const stable=String(x.image||'').match(/[a-f0-9]{8}-[a-f0-9-]{27,}/i)?.[0]||(await digest(x.title)).slice(0,24);
   const id=legacy||'a-'+stable,s=matchedScores.get(ratingKey(x.title));
   return {id,...names,source:'a',completion:completionOf(badgeData?.items?.[x.id])||undefined,...(x.update?{flowerUpdate:String(x.update_note||'').trim()||'有更新'}:{}),sourceId:String(x.title),sourceTitle:x.title,description:flowerIntroText(x.description),date:x.date||null,sortAt:preciseTime(x.updated_at)||preciseTime(x.added_at),sourceOrder,type:'AI剧',tags:cleanTags(tagsReady?(tagMap.get(keyName(x.title))||[]):(previousTags.get(keyName(x.title))||[])),cover:safeURL(x.thumbnail||x.image,SOURCE_URLS.a),score:(summaryScores.has(String(x.id))?summaryScores.get(String(x.id)):(s?scoreValue(s[0]/s[1],s[1]):null))||flowerSummaryScore(x.rating)||((!ratingsReady||reviews.stale)?previousScores.get(keyName(x.title)):null)||(!ratingsReady?flowerBackupScores.get(keyName(x.title)):null)||null,url:SOURCE_URLS.a+'drama.html?title='+encodeURIComponent(x.title)+'&drama='+encodeURIComponent(x.title),linkKey:(legacy||id)+'-a',resources:Object.entries(x.links||{}).map(([label,url])=>({label,url:safeURL(url)})).filter(r=>r.url),fetchedAt};
@@ -240,6 +250,7 @@ async function getCatalog(env,force=false){
  // Stored snapshots may still contain the retired WorkBuddy address.
  for(const r of snapshots.b?.records||[]){r.url=SOURCE_URLS.b;r.cover=SOURCE_URLS.b+'posters/'+String(r.sourceId).replace(/[^A-Za-z0-9_-]/g,'_')+'.webp';}
  snapshots.a.records=uniqueFlowerRows(snapshots.a.records);
+ for(const row of snapshots.a.records)if(row.sourceTitle&&flowerPunctuation.test(row.title))Object.assign(row,flowerNames(row.sourceTitle));
  const items=matchCatalog(snapshots);
  const pages=await shortMewPages(env);if(pages.length)snapshots.e=attachShortMew(items,pages);
  if(typeof COMPLETION_SEED!=='undefined')for(const r of items){

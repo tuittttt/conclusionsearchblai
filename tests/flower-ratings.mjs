@@ -19,3 +19,10 @@ for(const items of [[first,newer],[newer,first]]){
  assert.deepEqual(merged[0].score,[4,5]);
  assert.equal(merged[0].date,newer.date);
 }
+for(const [zh,en] of [['血狮：献祭牢笼','Blood Lion：The Sacrificial Cage'],['我的兄弟，我的主人','My Brother，My Master'],['禁忌之恋：我的Alpha继兄','Forbidden Love: My Alpha Stepbrother']]){
+ const title=zh+' '+en;
+ const [row]=await normalizeFlower({items:[{title}]});
+ assert.equal(row.title,zh);
+ assert.equal(row.en,en);
+ assert.equal(row.sourceTitle,title);
+}
