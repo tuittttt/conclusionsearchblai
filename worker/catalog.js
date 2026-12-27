@@ -1,3 +1,9 @@
+function completionOf(raw){
+ const value=String(raw||'').trim();
+ if(/^(?:已完结|完结|全集|全\s*\d+\s*集)$/.test(value))return '已完结';
+ if(/^(?:未完结|更新中|连载中|更新至\s*\d+\s*集)$/.test(value))return '未完结';
+ return '';
+}
 const SOURCE_NAMES={a:'在云的背面种花',b:'甜度满分小剧院',c:'喵仔的剧集库',d:'风停在第七页 · PageVII',e:'短喵'};
 const SOURCE_URLS={a:'https://aishort.cloudofflowers.com/',b:'https://www.tdmf.top/',c:'https://mztj666.com/',d:'https://www.pagevii.com/',e:'https://www.shortmew.cn/'};
 const keyName=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[’‘]/g,"'").replace(/[\p{P}\p{Z}\s]/gu,'');
@@ -32,7 +38,7 @@ function uniqueFlowerRows(rows){
  }
  return [...groups.values()];
 }
-async function normalizeFlower(raw,reviews,fetchedAt,previous=[],tagData=null){
+async function normalizeFlower(raw,reviews,fetchedAt,previous=[],tagData=null,badgeData=null){
  if(!Array.isArray(raw.items))throw Error('目录格式不正确');
  const ratingsReady=(Array.isArray(reviews?.reviews)||Array.isArray(reviews?.dramas))&&reviews.ready;
  const tagsReady=Array.isArray(tagData?.tags)&&Array.isArray(tagData?.options),tagMap=new Map();if(tagsReady)for(const t of tagData.tags){if(typeof t.drama!=='string'||typeof t.tag!=='string'||!(Number(t.count)>0))continue;const key=keyName(t.drama);tagMap.set(key,[...(tagMap.get(key)||[]),t.tag]);}
@@ -48,7 +54,7 @@ async function normalizeFlower(raw,reviews,fetchedAt,previous=[],tagData=null){
   const names=displayNames(x.title),legacy=keyName(names.en)===keyName("The CEO's Manservant")?'ceo':keyName(names.en)===keyName('Signed By My Dangerous Agent')?'agent':null;
   const stable=String(x.image||'').match(/[a-f0-9]{8}-[a-f0-9-]{27,}/i)?.[0]||(await digest(x.title)).slice(0,24);
   const id=legacy||'a-'+stable,s=matchedScores.get(ratingKey(x.title));
-  return {id,...names,source:'a',...(x.update?{flowerUpdate:String(x.update_note||'').trim()||'有更新'}:{}),sourceId:String(x.title),sourceTitle:x.title,description:flowerIntroText(x.description),date:x.date||null,sortAt:preciseTime(x.updated_at)||preciseTime(x.added_at),sourceOrder,type:'AI剧',tags:cleanTags(tagsReady?(tagMap.get(keyName(x.title))||[]):(previousTags.get(keyName(x.title))||[])),cover:safeURL(x.thumbnail||x.image,SOURCE_URLS.a),score:(summaryScores.has(String(x.id))?summaryScores.get(String(x.id)):(s?scoreValue(s[0]/s[1],s[1]):null))||flowerSummaryScore(x.rating)||((!ratingsReady||reviews.stale)?previousScores.get(keyName(x.title)):null)||(!ratingsReady?flowerBackupScores.get(keyName(x.title)):null)||null,url:SOURCE_URLS.a+'drama.html?title='+encodeURIComponent(x.title)+'&drama='+encodeURIComponent(x.title),linkKey:(legacy||id)+'-a',resources:Object.entries(x.links||{}).map(([label,url])=>({label,url:safeURL(url)})).filter(r=>r.url),fetchedAt};
+  return {id,...names,source:'a',completion:completionOf(badgeData?.items?.[x.id])||undefined,...(x.update?{flowerUpdate:String(x.update_note||'').trim()||'有更新'}:{}),sourceId:String(x.title),sourceTitle:x.title,description:flowerIntroText(x.description),date:x.date||null,sortAt:preciseTime(x.updated_at)||preciseTime(x.added_at),sourceOrder,type:'AI剧',tags:cleanTags(tagsReady?(tagMap.get(keyName(x.title))||[]):(previousTags.get(keyName(x.title))||[])),cover:safeURL(x.thumbnail||x.image,SOURCE_URLS.a),score:(summaryScores.has(String(x.id))?summaryScores.get(String(x.id)):(s?scoreValue(s[0]/s[1],s[1]):null))||flowerSummaryScore(x.rating)||((!ratingsReady||reviews.stale)?previousScores.get(keyName(x.title)):null)||(!ratingsReady?flowerBackupScores.get(keyName(x.title)):null)||null,url:SOURCE_URLS.a+'drama.html?title='+encodeURIComponent(x.title)+'&drama='+encodeURIComponent(x.title),linkKey:(legacy||id)+'-a',resources:Object.entries(x.links||{}).map(([label,url])=>({label,url:safeURL(url)})).filter(r=>r.url),fetchedAt};
  })));
 }
 function isSweetLGBT(record){const labels=cleanTags(record.tags).map(t=>t.normalize('NFKC').toUpperCase().replace(/\s/g,''));return !labels.some(t=>['BG','OBG'].includes(t))&&labels.some(t=>['OBL','OGL','BL','GL','LGBT','LGBT+','LGBTQ','LGBTQ+','LGBTQIA+'].includes(t));}
@@ -56,7 +62,7 @@ function normalizeSweet(raw,fetchedAt,ratings=null,previous=[]){
  if(!Array.isArray(raw))throw Error('目录格式不正确');
  return raw.filter(x=>!x._deleted&&x.id&&x.title&&isSweetLGBT(x)).map((x,sourceOrder)=>{
   const names=displayNames(x.title,x.enTitle),id='b-'+x.id;const social=ratings&&Object.hasOwn(ratings,String(x.id))?ratings[String(x.id)]:null;const prior=previous.find(r=>r.sourceId===String(x.id))?.score;const score=social?scoreValue(social.rating,social.votes):(!ratings&&prior&&prior[1]>=Number(x.votes||0)?prior:scoreValue(x.rating,x.votes));
-  return {id,...names,source:'b',sourceId:String(x.id),sourceTitle:String(x.title),description:flowerIntroText(x.description||x.desc||x.intro||x.synopsis||x.notes),date:x.addedAt||null,sortAt:preciseTime(x.updatedAt)||preciseTime(x.createdAt)||preciseTime(x.addedAt),sourceOrder,type:'',tags:cleanTags([...cleanTags(x.tags),...cleanTags(x.styles),...cleanTags(x.country)]),cover:SOURCE_URLS.b.split('?')[0]+'posters/'+String(x.id).replace(/[^A-Za-z0-9_-]/g,'_')+'.webp',score,url:SOURCE_URLS.b,linkKey:id+'-b',resources:(x.links||[]).map(l=>({label:l.platform||'资源',url:safeURL(l.url)})).filter(r=>r.url),fetchedAt};
+  return {id,...names,source:'b',completion:completionOf(x.episodes),sourceId:String(x.id),sourceTitle:String(x.title),description:flowerIntroText(x.description||x.desc||x.intro||x.synopsis||x.notes),date:x.addedAt||null,sortAt:preciseTime(x.updatedAt)||preciseTime(x.createdAt)||preciseTime(x.addedAt),sourceOrder,type:'',tags:cleanTags([...cleanTags(x.tags),...cleanTags(x.styles),...cleanTags(x.country)]),cover:SOURCE_URLS.b.split('?')[0]+'posters/'+String(x.id).replace(/[^A-Za-z0-9_-]/g,'_')+'.webp',score,url:SOURCE_URLS.b,linkKey:id+'-b',resources:(x.links||[]).map(l=>({label:l.platform||'资源',url:safeURL(l.url)})).filter(r=>r.url),fetchedAt};
  });
 }
 function normalizeCat(raw,stats,fetchedAt){
@@ -108,7 +114,7 @@ function normalizePageVII(raw,fetchedAt){
  if(!Array.isArray(raw.dramas))throw Error('目录格式不正确');
  return raw.dramas.filter(x=>x.id&&x.title&&x.published!==false&&x.audience==="bl").map((x,sourceOrder)=>{
   const names=displayNames(x.title,x.titleEn),id='d-'+x.id,image=[...(x.portraitImages||[]),...(x.landscapeImages||[]),...(x.images||[])].find(k=>typeof k==='string'&&k);
-  return {id,...names,aliases:[...new Set([...names.aliases,...String(x.aliases||'').split(/[,，]/).map(t=>t.trim()).filter(Boolean)])],source:'d',relatedIds:Array.isArray(x.relatedIds)?x.relatedIds:[],audience:x.audience,sourceId:String(x.id),sourceTitle:x.title,description:flowerIntroText(x.description),date:x.publishDate||(preciseTime(x.createdAt)?new Date(x.createdAt).toISOString().slice(0,10):null),sortAt:preciseTime(x.listedAt)||preciseTime(x.createdAt),sourceOrder,type:'',tags:cleanTags([x.category,...cleanTags(x.tags)]),cover:image?SOURCE_URLS.d+'api/media?key='+encodeURIComponent(image):null,score:scoreValue(x.averageRating,x.ratingCount),url:SOURCE_URLS.d,linkKey:id+'-d',resources:Object.entries(x.links||{}).filter(([,l])=>l&&l.status!=='unavailable').map(([key,l])=>({label:({baidu:'百度网盘',quark:'夸克网盘',xunlei:'迅雷网盘',uc:'UC网盘'})[key]||key,url:safeURL(l.url)})).filter(l=>l.url),fetchedAt};
+  return {id,...names,aliases:[...new Set([...names.aliases,...String(x.aliases||'').split(/[,，]/).map(t=>t.trim()).filter(Boolean)])],source:'d',completion:completionOf(x.episodeStatus),relatedIds:Array.isArray(x.relatedIds)?x.relatedIds:[],audience:x.audience,sourceId:String(x.id),sourceTitle:x.title,description:flowerIntroText(x.description),date:x.publishDate||(preciseTime(x.createdAt)?new Date(x.createdAt).toISOString().slice(0,10):null),sortAt:preciseTime(x.listedAt)||preciseTime(x.createdAt),sourceOrder,type:'',tags:cleanTags([x.category,...cleanTags(x.tags)]),cover:image?SOURCE_URLS.d+'api/media?key='+encodeURIComponent(image):null,score:scoreValue(x.averageRating,x.ratingCount),url:SOURCE_URLS.d,linkKey:id+'-d',resources:Object.entries(x.links||{}).filter(([,l])=>l&&l.status!=='unavailable').map(([key,l])=>({label:({baidu:'百度网盘',quark:'夸克网盘',xunlei:'迅雷网盘',uc:'UC网盘'})[key]||key,url:safeURL(l.url)})).filter(l=>l.url),fetchedAt};
  });
 }
 function matchCatalog(snapshots){
@@ -133,7 +139,7 @@ function attachShortMew(items,pages){
   index.get(k).set(r.autoGroup,r);
  }
  for(const page of pages)for(const row of page.rows)if(/^[1-9]\d*$/.test(row[0]))byId.set(String(row[0]),row);
- for(const [id,title,en,platform,score,count,created,posterKey] of byId.values()){
+ for(const [id,title,en,platform,score,count,created,posterKey,completion] of byId.values()){
   const names=displayNames(title,en),english=keyName(en);
   const candidates=new Map();
   for(const k of keys(names))for(const [group,r] of index.get(k)||[]){
@@ -150,7 +156,7 @@ function attachShortMew(items,pages){
   const poster=posterKey??(typeof MEW_POSTERS==='undefined'?'':MEW_POSTERS[id]);
   const cover=/^posters\/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/.test(poster)
    ?SOURCE_URLS.e+'poster-previews/'+poster.slice(8)+'.640.webp?pv=20261120':null;
-  const record={id:'e-'+id,source:'e',sourceId:String(id),sourceTitle:title,...names,autoGroup,
+  const record={id:'e-'+id,source:'e',completion,sourceId:String(id),sourceTitle:title,...names,autoGroup,
    score:scoreValue(score/2,count),originalScore:score,platform,tags:cleanTags(platform),type:'',
    date,sortAt,resources:[],cover,
    linkKey:'e-'+id+'-e',url:SOURCE_URLS.e+'dramas/'+id};
@@ -198,7 +204,7 @@ async function syncShortMew(env){
  const load=async n=>{
   const raw=await fetchSource(SOURCE_URLS.e+'api/data?view=browse&page='+n,false,{},9000);
   if(!raw.browse?.total||!raw.dramas?.length||raw.dramas.some(x=>!x.id||!x.title||!('score' in x)))throw Error('ShortMew 目录异常');
-  const rows=raw.dramas.filter(x=>!x.hiddenFromPublic).map(x=>[x.id,x.title,x.englishTitle,x.platform,x.score,x.reviewCount,x.createdAt,x.posterKey]);
+  const rows=raw.dramas.filter(x=>!x.hiddenFromPublic).map(x=>[x.id,x.title,x.englishTitle,x.platform,x.score,x.reviewCount,x.createdAt,x.posterKey,completionOf(x.completionStatus)]);
   return {rows,at:new Date().toISOString(),total:raw.browse.total};
  };
  const first=await load(1),last=Math.ceil(first.total/20);
@@ -229,6 +235,9 @@ async function getCatalog(env,force=false){
  snapshots.a.records=uniqueFlowerRows(snapshots.a.records);
  const items=matchCatalog(snapshots);
  const pages=await shortMewPages(env);if(pages.length)snapshots.e=attachShortMew(items,pages);
+ if(typeof COMPLETION_SEED!=='undefined')for(const r of items){
+  if(r.completion===undefined)r.completion=completionOf(COMPLETION_SEED[r.source==='a'?'a:'+r.sourceTitle:r.id]);
+ }
  const groups=new Set(items.map(r=>r.autoGroup));
  const value={items,meta:{sourceRecordCount:items.length,dramaCount:groups.size,sources:['a','b','c','d',...(snapshots.e?['e']:[])].map(source=>({source,name:SOURCE_NAMES[source],count:snapshots[source]?.records.length||0,successAt:snapshots[source]?.successAt||null,sourceUpdatedAt:snapshots[source]?.sourceUpdatedAt||null,warning:snapshots[source]?.error?.match(/^(评分暂不可用|标签暂不可用)/)?snapshots[source].error:null,error:snapshots[source]?.error?.match(/^(评分暂不可用|标签暂不可用)/)?null:(snapshots[source]?.error||null)})),schedule:null}};
  liveCatalogCache={time:Date.now(),value};return value;
@@ -253,7 +262,7 @@ async function fetchFlowerRatings(pause=ms=>new Promise(resolve=>setTimeout(reso
  return fallback||{error:error.slice(0,100)};
 }
 async function fetchSourceSnapshot(source,previous=[]){const fetchedAt=new Date().toISOString();
- if(source==='a'){const [raw,reviews,tagData]=await Promise.all([fetchSource(SOURCE_URLS.a+'data.json'),fetchFlowerRatings(),fetchSource('https://api2.cloudofflower.ccwu.cc/tags').catch(()=>null)]);const ratingsReady=(Array.isArray(reviews?.reviews)||Array.isArray(reviews?.dramas))&&reviews.ready;return {records:await normalizeFlower(raw,reviews,fetchedAt,previous,tagData),warning:[ratingsReady?(reviews.stale?'评分暂不可用（实时）：重试后原站仍返回缓存，本次未取得实时评分':null):'评分暂不可用（接口）：已保留历史评分'+(typeof FLOWER_RATING_BACKUP!=='undefined'?'，缺失评分由 '+FLOWER_RATING_BACKUP.capturedAt.slice(0,10)+' 公开快照补充':'')+(reviews?.error?'（'+reviews.error+'）':''),Array.isArray(tagData?.tags)&&Array.isArray(tagData?.options)?null:'标签暂不可用：保留已有标签，接口恢复后自动补充'].filter(Boolean).join('；')||null,successAt:fetchedAt,sourceUpdatedAt:raw.generated};}
+ if(source==='a'){const [raw,reviews,tagData,badgeData]=await Promise.all([fetchSource(SOURCE_URLS.a+'data.json'),fetchFlowerRatings(),fetchSource('https://api2.cloudofflower.ccwu.cc/tags').catch(()=>null),fetchSource('https://api2.cloudofflower.ccwu.cc/drama-status',false,{},5000).catch(()=>null)]);const ratingsReady=(Array.isArray(reviews?.reviews)||Array.isArray(reviews?.dramas))&&reviews.ready;return {records:await normalizeFlower(raw,reviews,fetchedAt,previous,tagData,badgeData),warning:[ratingsReady?(reviews.stale?'评分暂不可用（实时）：重试后原站仍返回缓存，本次未取得实时评分':null):'评分暂不可用（接口）：已保留历史评分'+(typeof FLOWER_RATING_BACKUP!=='undefined'?'，缺失评分由 '+FLOWER_RATING_BACKUP.capturedAt.slice(0,10)+' 公开快照补充':'')+(reviews?.error?'（'+reviews.error+'）':''),Array.isArray(tagData?.tags)&&Array.isArray(tagData?.options)?null:'标签暂不可用：保留已有标签，接口恢复后自动补充'].filter(Boolean).join('；')||null,successAt:fetchedAt,sourceUpdatedAt:raw.generated};}
  if(source==='b'){const [raw,social]=await Promise.all([fetchSource(SOURCE_URLS.b+'api/select?table=drama_library&id=main'),fetchSource(SOURCE_URLS.b+'api/select?table=drama_library&id=guest_social').then(r=>{if(r.error)throw Error();return decodeSweetRatings(r.data?.data);}).catch(()=>null)]);if(raw.error||!Array.isArray(raw.data?.data))throw Error('来源数据未准备好');return {records:normalizeSweet(raw.data.data,fetchedAt,social,previous),warning:social?null:'评分暂不可用（新评分接口）：已保留可用的历史评分',successAt:fetchedAt,sourceUpdatedAt:raw.data.updated_at};}
  if(source==='d'){const raw=await fetchSource(SOURCE_URLS.d+'api/data');return {records:normalizePageVII(raw,fetchedAt),successAt:fetchedAt,sourceUpdatedAt:null};}
  const [raw,stats]=await Promise.all([fetchSource(SOURCE_URLS.c+'api/dramas'),fetchSource(SOURCE_URLS.c+'api/stats?all=1')]);return {records:normalizeCat(raw,stats,fetchedAt),successAt:fetchedAt,sourceUpdatedAt:null};
