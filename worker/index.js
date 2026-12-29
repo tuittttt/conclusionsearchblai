@@ -3,6 +3,7 @@ export default {async fetch(request,env,ctx){
  const url=new URL(request.url);
  if(Object.hasOwn(PUBLIC_FILES,url.pathname)){if(!['GET','HEAD'].includes(request.method))return new Response('Method not allowed',{status:405});return new Response(request.method==='HEAD'?null:PUBLIC_FILES[url.pathname],{headers:{'content-type':'text/plain; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});}
  if(url.pathname==='/source-code.zip'){const asset=await env.ASSETS.fetch(request);return new Response(asset.body,{headers:{'content-type':'application/zip','content-disposition':'attachment; filename=conclusionsearch-source.zip','cache-control':'public, max-age=300'}});}
+ if(url.pathname==='/api/flower-wall')return flowerWall(url,env,ctx);
  if(url.pathname==='/api/widget'){
   const {items}=await getCatalog(env);
   const grid=url.searchParams.get('layout')==='grid';

@@ -58,7 +58,12 @@ function uniqueFlowerRows(rows){
 async function normalizeFlower(raw,reviews,fetchedAt,previous=[],tagData=null,badgeData=null){
  if(!Array.isArray(raw.items))throw Error('目录格式不正确');
  const ratingsReady=(Array.isArray(reviews?.reviews)||Array.isArray(reviews?.dramas))&&reviews.ready;
- const tagsReady=Array.isArray(tagData?.tags)&&Array.isArray(tagData?.options),tagMap=new Map();if(tagsReady)for(const t of tagData.tags){if(typeof t.drama!=='string'||typeof t.tag!=='string'||!(Number(t.count)>0))continue;const key=keyName(t.drama);tagMap.set(key,[...(tagMap.get(key)||[]),t.tag]);}
+ const tagsReady=Array.isArray(tagData?.tags)&&Array.isArray(tagData?.options),tagMap=new Map();
+ if(tagsReady)for(const t of tagData.tags){
+  if(typeof t.tag!=='string'||!(Number(t.count)>0))continue;
+  const key=t.id?'id:'+t.id:typeof t.drama==='string'?keyName(t.drama):'';
+  if(key)tagMap.set(key,[...(tagMap.get(key)||[]),t.tag]);
+ }
  const previousTags=new Map(previous.map(r=>[keyName(r.sourceTitle),r.tags||[]]));
  const previousScores=new Map(previous.map(r=>[keyName(r.sourceTitle),r.score]));
  const scores=new Map();for(const r of ratingsReady?(reviews.reviews||[]):[]){if(Number(r.rating)<.5||Number(r.rating)>5)continue;const k=keyName(r.drama),s=scores.get(k)||[0,0];s[0]+=Number(r.rating);s[1]++;scores.set(k,s);}
@@ -71,7 +76,7 @@ async function normalizeFlower(raw,reviews,fetchedAt,previous=[],tagData=null,ba
   const names=flowerNames(x.title),legacy=keyName(names.en)===keyName("The CEO's Manservant")?'ceo':keyName(names.en)===keyName('Signed By My Dangerous Agent')?'agent':null;
   const stable=String(x.image||'').match(/[a-f0-9]{8}-[a-f0-9-]{27,}/i)?.[0]||(await digest(x.title)).slice(0,24);
   const id=legacy||'a-'+stable,s=matchedScores.get(ratingKey(x.title));
-  return {id,...names,source:'a',completion:completionOf(badgeData?.items?.[x.id])||undefined,...(x.update?{flowerUpdate:String(x.update_note||'').trim()||'有更新'}:{}),sourceId:String(x.title),sourceTitle:x.title,description:flowerIntroText(x.description),date:x.date||null,sortAt:preciseTime(x.updated_at)||preciseTime(x.added_at),sourceOrder,type:'AI剧',tags:cleanTags(tagsReady?(tagMap.get(keyName(x.title))||[]):(previousTags.get(keyName(x.title))||[])),cover:safeURL(x.thumbnail||x.image,SOURCE_URLS.a),score:(summaryScores.has(String(x.id))?summaryScores.get(String(x.id)):(s?scoreValue(s[0]/s[1],s[1]):null))||flowerSummaryScore(x.rating)||((!ratingsReady||reviews.stale)?previousScores.get(keyName(x.title)):null)||(!ratingsReady?flowerBackupScores.get(keyName(x.title)):null)||null,url:SOURCE_URLS.a+'drama.html?title='+encodeURIComponent(x.title)+'&drama='+encodeURIComponent(x.title),linkKey:(legacy||id)+'-a',resources:Object.entries(x.links||{}).map(([label,url])=>({label,url:safeURL(url)})).filter(r=>r.url),fetchedAt};
+  return {id,...names,source:'a',flowerId:Number(x.id)||undefined,completion:completionOf(badgeData?.items?.[x.id])||undefined,...(x.update?{flowerUpdate:String(x.update_note||'').trim()||'有更新'}:{}),sourceId:String(x.title),sourceTitle:x.title,description:flowerIntroText(x.description),date:x.date||null,sortAt:preciseTime(x.updated_at)||preciseTime(x.added_at),sourceOrder,type:'AI剧',tags:cleanTags(tagsReady?(tagMap.get("id:"+x.id)||tagMap.get(keyName(x.title))||[]):(previousTags.get(keyName(x.title))||[])),cover:safeURL(x.thumbnail||x.image,SOURCE_URLS.a),score:(summaryScores.has(String(x.id))?summaryScores.get(String(x.id)):(s?scoreValue(s[0]/s[1],s[1]):null))||flowerSummaryScore(x.rating)||((!ratingsReady||reviews.stale)?previousScores.get(keyName(x.title)):null)||(!ratingsReady?flowerBackupScores.get(keyName(x.title)):null)||null,url:SOURCE_URLS.a+'drama.html?title='+encodeURIComponent(x.title)+'&drama='+encodeURIComponent(x.title),linkKey:(legacy||id)+'-a',resources:Object.entries(x.links||{}).map(([label,url])=>({label,url:safeURL(url)})).filter(r=>r.url),fetchedAt};
  })));
 }
 function isSweetLGBT(record){const labels=cleanTags(record.tags).map(t=>t.normalize('NFKC').toUpperCase().replace(/\s/g,''));return !labels.some(t=>['BG','OBG'].includes(t))&&labels.some(t=>['OBL','OGL','BL','GL','LGBT','LGBT+','LGBTQ','LGBTQ+','LGBTQIA+'].includes(t));}
@@ -281,7 +286,7 @@ async function fetchFlowerRatings(pause=ms=>new Promise(resolve=>setTimeout(reso
  return fallback||{error:error.slice(0,100)};
 }
 async function fetchSourceSnapshot(source,previous=[]){const fetchedAt=new Date().toISOString();
- if(source==='a'){const [raw,reviews,tagData,badgeData]=await Promise.all([fetchSource(SOURCE_URLS.a+'data.json'),fetchFlowerRatings(),fetchSource('https://api2.cloudofflower.ccwu.cc/tags').catch(()=>null),fetchSource('https://api2.cloudofflower.ccwu.cc/drama-status',false,{},5000).catch(()=>null)]);const ratingsReady=(Array.isArray(reviews?.reviews)||Array.isArray(reviews?.dramas))&&reviews.ready;return {records:await normalizeFlower(raw,reviews,fetchedAt,previous,tagData,badgeData),warning:[ratingsReady?(reviews.stale?'评分暂不可用（实时）：重试后原站仍返回缓存，本次未取得实时评分':null):'评分暂不可用（接口）：已保留历史评分'+(typeof FLOWER_RATING_BACKUP!=='undefined'?'，缺失评分由 '+FLOWER_RATING_BACKUP.capturedAt.slice(0,10)+' 公开快照补充':'')+(reviews?.error?'（'+reviews.error+'）':''),Array.isArray(tagData?.tags)&&Array.isArray(tagData?.options)?null:'标签暂不可用：保留已有标签，接口恢复后自动补充'].filter(Boolean).join('；')||null,successAt:fetchedAt,sourceUpdatedAt:raw.generated};}
+ if(source==='a'){const [raw,reviews,tagData,badgeData]=await Promise.all([fetchSource(SOURCE_URLS.a+'data.json'),fetchFlowerRatings(),fetchSource('https://api2.cloudofflower.ccwu.cc/tags?by=id').catch(()=>null),fetchSource('https://api2.cloudofflower.ccwu.cc/drama-status',false,{},5000).catch(()=>null)]);const ratingsReady=(Array.isArray(reviews?.reviews)||Array.isArray(reviews?.dramas))&&reviews.ready;return {records:await normalizeFlower(raw,reviews,fetchedAt,previous,tagData,badgeData),warning:[ratingsReady?(reviews.stale?'评分暂不可用（实时）：重试后原站仍返回缓存，本次未取得实时评分':null):'评分暂不可用（接口）：已保留历史评分'+(typeof FLOWER_RATING_BACKUP!=='undefined'?'，缺失评分由 '+FLOWER_RATING_BACKUP.capturedAt.slice(0,10)+' 公开快照补充':'')+(reviews?.error?'（'+reviews.error+'）':''),Array.isArray(tagData?.tags)&&Array.isArray(tagData?.options)?null:'标签暂不可用：保留已有标签，接口恢复后自动补充'].filter(Boolean).join('；')||null,successAt:fetchedAt,sourceUpdatedAt:raw.generated};}
  if(source==='b'){const [raw,social]=await Promise.all([fetchSource(SOURCE_URLS.b+'api/select?table=drama_library&id=main'),fetchSource(SOURCE_URLS.b+'api/select?table=drama_library&id=guest_social').then(r=>{if(r.error)throw Error();return decodeSweetRatings(r.data?.data);}).catch(()=>null)]);if(raw.error||!Array.isArray(raw.data?.data))throw Error('来源数据未准备好');return {records:normalizeSweet(raw.data.data,fetchedAt,social,previous),warning:social?null:'评分暂不可用（新评分接口）：已保留可用的历史评分',successAt:fetchedAt,sourceUpdatedAt:raw.data.updated_at};}
  if(source==='d'){const raw=await fetchSource(SOURCE_URLS.d+'api/data');return {records:normalizePageVII(raw,fetchedAt),successAt:fetchedAt,sourceUpdatedAt:null};}
  const [raw,stats]=await Promise.all([fetchSource(SOURCE_URLS.c+'api/dramas'),fetchSource(SOURCE_URLS.c+'api/stats?all=1')]);return {records:normalizeCat(raw,stats,fetchedAt),successAt:fetchedAt,sourceUpdatedAt:null};
@@ -310,4 +315,37 @@ async function runCatalogRefresh(env){
  const summary=[];for(let i=0;i<results.length;i++){const source=['a','b','c','d'][i],r=results[i];if(r.status==='fulfilled')summary.push({...r.value,ok:true});else{const error=String(r.reason?.message||'同步失败').slice(0,180);await env.DB.prepare('UPDATE source_status SET attempt_at=?,error=? WHERE source=?').bind(new Date().toISOString(),error,source).run();summary.push({source,ok:false,error});}}
  const status=summary.every(r=>r.ok)?'succeeded':summary.some(r=>r.ok)?'partial':'failed';await env.DB.prepare('UPDATE refresh_runs SET status=?,finished_at=?,summary=? WHERE slot=?').bind(status,new Date().toISOString(),JSON.stringify(summary),slot).run();liveCatalogCache=null;return json({status,sources:summary,meta:(await getCatalog(env,true)).meta},status==='failed'?502:200);
  }catch(error){await env.DB.prepare("UPDATE refresh_runs SET status='failed',finished_at=? WHERE slot=?").bind(new Date().toISOString(),slot).run();liveCatalogCache=null;throw error;}
+}
+
+function topFlowerMessages(payload,id){
+ if(Number(payload?.id)!==id||!Array.isArray(payload.items))throw Error('弹幕格式异常');
+ return payload.items.filter(m=>typeof m?.text==='string'&&m.text.trim()&&Number.isSafeInteger(Number(m.n))&&Number(m.n)>=0)
+  .sort((a,b)=>b.n-a.n).slice(0,15).map(m=>({text:m.text.trim(),likes:Number(m.n)}));
+}
+let oldFlowerIds;
+async function flowerWall(url,env,ctx){
+ const key=url.searchParams.get('record');
+ if(!/^[a-zA-Z0-9_-]{1,100}$/.test(key||''))return json({error:'剧集编号无效'},400);
+ const cache=globalThis.caches?.default,request=new Request(url.origin+'/api/flower-wall?record='+key);
+ try{
+  const hit=await cache?.match(request);
+  if(hit)return hit;
+  const record=(await getCatalog(env)).items.find(m=>m.source==='a'&&m.id===key);
+  if(!record)return json({error:'找不到种花记录'},404);
+  let id=Number(record.flowerId);
+  // Snapshots stored before the numeric ID was retained.
+  if(!id){
+   if(!oldFlowerIds||Date.now()-oldFlowerIds.at>600000){
+    const raw=await fetchSource(SOURCE_URLS.a+'data.json',false,{},7000);
+    oldFlowerIds={at:Date.now(),map:new Map(raw.items.map(m=>[m.title,Number(m.id)]))};
+   }
+   id=oldFlowerIds.map.get(record.sourceTitle);
+  }
+  if(!Number.isSafeInteger(id)||id<1)return json({error:'无法匹配种花编号'},404);
+  const payload=await fetchSource('https://api2.cloudofflower.ccwu.cc/dm?id='+id,false,{},8000);
+  const response=json({items:topFlowerMessages(payload,id)});
+  response.headers.set('cache-control','public, max-age=60, s-maxage=300');
+  if(cache)ctx.waitUntil(cache.put(request,response.clone()).catch(()=>{}));
+  return response;
+ }catch{return json({error:'弹幕暂时无法读取'},502)}
 }

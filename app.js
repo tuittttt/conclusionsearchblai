@@ -171,7 +171,7 @@ function chooseEndDate(value){if(/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Array.from(
 function openEndDate(){openDateCalendar('end');}
 function moveCalendarMonth(delta){const date=new Date(calendarYear,calendarMonth+delta,1);calendarYear=date.getFullYear();calendarMonth=date.getMonth();drawDateCalendar();}
 function dateMatches(record){const start=$('#date-filter').value,end=$('#date-end').value==='same'?start:$('#date-end').value;return (!start&&!end)||!!record.date&&(!start||record.date>=start)&&(!end||record.date<=end);}
-function recordTags(m){return [...new Set([m.type,...(Array.isArray(m.tags)?m.tags:[])].filter(t=>typeof t==='string'||typeof t==='number').map(t=>String(t).trim()).filter(Boolean))];}
+function recordTags(m){return [...new Set([m.source==='a'?null:m.type,...(Array.isArray(m.tags)?m.tags:[])].filter(t=>typeof t==='string'||typeof t==='number').map(t=>String(t).trim()).filter(Boolean))];}
 function addSearchTag(tag,source=''){tag=String(tag||'').trim().slice(0,80);if(!tag)return;if(!selectedTags.some(t=>t.source===source&&norm(t.tag)===norm(tag)))selectedTags.push({source,tag});$('#tag-filter').value='';populateTags();page=1;render();}
 function populateTags(){
  const completion=$('#completion-filter').value;

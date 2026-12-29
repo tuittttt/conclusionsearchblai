@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 const code=fs.readFileSync('worker/catalog.js','utf8');
-const {normalizeFlower}=await import('data:text/javascript;base64,'+Buffer.from("import {webcrypto} from 'node:crypto';const crypto=webcrypto;async function digest(s){return Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))).toString('hex');}\n"+code+'\nexport {normalizeFlower};').toString('base64'));
+const {normalizeFlower,topFlowerMessages}=await import('data:text/javascript;base64,'+Buffer.from("import {webcrypto} from 'node:crypto';const crypto=webcrypto;async function digest(s){return Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))).toString('hex');}\n"+code+'\nexport {normalizeFlower,topFlowerMessages};').toString('base64'));
 const raw={items:[{title:'缓存剧集 Cached Drama',rating:'⭐ 观众评分：3.0 / 5（2条评分）'},{title:'目录剧集 Summary Drama',rating:'⭐ 观众评分：4.9 / 5（21条评分）'},{title:'历史剧集 Previous Drama'},{title:'新剧集 New Drama',rating:'⭐ 观众评分：暂无评分'}]};
 const previous=[{sourceTitle:'历史剧集 Previous Drama',score:[4.1,5]}];
 const reviews={ready:true,stale:true,reviews:[{drama:raw.items[0].title,rating:4},{drama:raw.items[0].title,rating:5}]};
@@ -26,3 +26,9 @@ for(const [zh,en] of [['血狮：献祭牢笼','Blood Lion：The Sacrificial Cag
  assert.equal(row.en,en);
  assert.equal(row.sourceTitle,title);
 }
+const [tagged]=await normalizeFlower({items:[{id:722,title:'新名字'}]},null,null,[],{options:[],tags:[{id:722,drama:'旧名字',tag:'治愈',count:1},{id:723,drama:'新名字',tag:'其他',count:10}]});
+assert.deepEqual(tagged.tags,['治愈']);
+assert.equal(tagged.flowerId,722);
+const wall=topFlowerMessages({id:722,items:Array.from({length:21},(_,n)=>({text:'弹幕'+n,n,mine:false}))},722);
+assert.deepEqual(wall,Array.from({length:15},(_,i)=>({text:'弹幕'+(20-i),likes:20-i})));
+assert.throws(()=>topFlowerMessages({id:723,items:[]},722));
