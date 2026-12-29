@@ -59,8 +59,9 @@ async function normalizeFlower(raw,reviews,fetchedAt,previous=[],tagData=null,ba
  if(!Array.isArray(raw.items))throw Error('目录格式不正确');
  const ratingsReady=(Array.isArray(reviews?.reviews)||Array.isArray(reviews?.dramas))&&reviews.ready;
  const tagsReady=Array.isArray(tagData?.tags)&&Array.isArray(tagData?.options),tagMap=new Map();
+ const allowedTags=new Set(tagsReady?tagData.options:[]);
  if(tagsReady)for(const t of tagData.tags){
-  if(typeof t.tag!=='string'||!(Number(t.count)>0))continue;
+  if(typeof t.tag!=='string'||!(Number(t.count)>0)||(allowedTags.size&&!allowedTags.has(t.tag)))continue;
   const key=t.id?'id:'+t.id:typeof t.drama==='string'?keyName(t.drama):'';
   if(key)tagMap.set(key,[...(tagMap.get(key)||[]),t.tag]);
  }
@@ -286,7 +287,7 @@ async function fetchFlowerRatings(pause=ms=>new Promise(resolve=>setTimeout(reso
  return fallback||{error:error.slice(0,100)};
 }
 async function fetchSourceSnapshot(source,previous=[]){const fetchedAt=new Date().toISOString();
- if(source==='a'){const [raw,reviews,tagData,badgeData]=await Promise.all([fetchSource(SOURCE_URLS.a+'data.json'),fetchFlowerRatings(),fetchSource('https://api2.cloudofflower.ccwu.cc/tags?by=id').catch(()=>null),fetchSource('https://api2.cloudofflower.ccwu.cc/drama-status',false,{},5000).catch(()=>null)]);const ratingsReady=(Array.isArray(reviews?.reviews)||Array.isArray(reviews?.dramas))&&reviews.ready;return {records:await normalizeFlower(raw,reviews,fetchedAt,previous,tagData,badgeData),warning:[ratingsReady?(reviews.stale?'评分暂不可用（实时）：重试后原站仍返回缓存，本次未取得实时评分':null):'评分暂不可用（接口）：已保留历史评分'+(typeof FLOWER_RATING_BACKUP!=='undefined'?'，缺失评分由 '+FLOWER_RATING_BACKUP.capturedAt.slice(0,10)+' 公开快照补充':'')+(reviews?.error?'（'+reviews.error+'）':''),Array.isArray(tagData?.tags)&&Array.isArray(tagData?.options)?null:'标签暂不可用：保留已有标签，接口恢复后自动补充'].filter(Boolean).join('；')||null,successAt:fetchedAt,sourceUpdatedAt:raw.generated};}
+ if(source==='a'){const [raw,reviews,tagData,badgeData]=await Promise.all([fetchSource(SOURCE_URLS.a+'data.json'),fetchFlowerRatings(),fetchSource('https://api2.cloudofflower.ccwu.cc/tags?by=id',false,{'cache-control':'no-cache'}).catch(()=>null),fetchSource('https://api2.cloudofflower.ccwu.cc/drama-status',false,{},5000).catch(()=>null)]);const ratingsReady=(Array.isArray(reviews?.reviews)||Array.isArray(reviews?.dramas))&&reviews.ready;return {records:await normalizeFlower(raw,reviews,fetchedAt,previous,tagData,badgeData),warning:[ratingsReady?(reviews.stale?'评分暂不可用（实时）：重试后原站仍返回缓存，本次未取得实时评分':null):'评分暂不可用（接口）：已保留历史评分'+(typeof FLOWER_RATING_BACKUP!=='undefined'?'，缺失评分由 '+FLOWER_RATING_BACKUP.capturedAt.slice(0,10)+' 公开快照补充':'')+(reviews?.error?'（'+reviews.error+'）':''),Array.isArray(tagData?.tags)&&Array.isArray(tagData?.options)?null:'标签暂不可用：保留已有标签，接口恢复后自动补充'].filter(Boolean).join('；')||null,successAt:fetchedAt,sourceUpdatedAt:raw.generated};}
  if(source==='b'){const [raw,social]=await Promise.all([fetchSource(SOURCE_URLS.b+'api/select?table=drama_library&id=main'),fetchSource(SOURCE_URLS.b+'api/select?table=drama_library&id=guest_social').then(r=>{if(r.error)throw Error();return decodeSweetRatings(r.data?.data);}).catch(()=>null)]);if(raw.error||!Array.isArray(raw.data?.data))throw Error('来源数据未准备好');return {records:normalizeSweet(raw.data.data,fetchedAt,social,previous),warning:social?null:'评分暂不可用（新评分接口）：已保留可用的历史评分',successAt:fetchedAt,sourceUpdatedAt:raw.data.updated_at};}
  if(source==='d'){const raw=await fetchSource(SOURCE_URLS.d+'api/data');return {records:normalizePageVII(raw,fetchedAt),successAt:fetchedAt,sourceUpdatedAt:null};}
  const [raw,stats]=await Promise.all([fetchSource(SOURCE_URLS.c+'api/dramas'),fetchSource(SOURCE_URLS.c+'api/stats?all=1')]);return {records:normalizeCat(raw,stats,fetchedAt),successAt:fetchedAt,sourceUpdatedAt:null};

@@ -26,7 +26,7 @@ for(const [zh,en] of [['血狮：献祭牢笼','Blood Lion：The Sacrificial Cag
  assert.equal(row.en,en);
  assert.equal(row.sourceTitle,title);
 }
-const [tagged]=await normalizeFlower({items:[{id:722,title:'新名字'}]},null,null,[],{options:[],tags:[{id:722,drama:'旧名字',tag:'治愈',count:1},{id:723,drama:'新名字',tag:'其他',count:10}]});
+const [tagged]=await normalizeFlower({items:[{id:722,title:'新名字'}]},null,null,[],{options:['治愈','其他'],tags:[{id:722,tag:'已迁移至弹幕墙',count:50},{id:722,drama:'旧名字',tag:'治愈',count:1},{id:723,drama:'新名字',tag:'其他',count:10}]});
 assert.deepEqual(tagged.tags,['治愈']);
 assert.equal(tagged.flowerId,722);
 const wall=topFlowerMessages({id:722,items:Array.from({length:21},(_,n)=>({text:'弹幕'+n,n,mine:false}))},722);
