@@ -61,12 +61,34 @@ async function accountEndpoint(request,env){
    // Literal prefixes avoid D1's shorter LIKE/GLOB pattern limit for UUID-scoped keys.
    managementStage='cleanup';const tables=['account_sessions','account_favorites','account_watchlist','account_dislikes','account_personal','account_firebase_links'];const deletes=tables.map(table=>env.DB.prepare(`DELETE FROM ${table} WHERE account_id=?`).bind(user.id));deletes.push(env.DB.prepare('DELETE FROM account_email_codes WHERE account_id=? OR (? IS NOT NULL AND email=?)').bind(user.id,user.email||null,user.email||null),env.DB.prepare('DELETE FROM account_rate_limits WHERE instr(key,?)=1 OR instr(key,?)=1').bind('delete-confirmed:'+user.id+':','manage:'+user.id+':'),env.DB.prepare('DELETE FROM accounts WHERE id=?').bind(user.id));await env.DB.batch(deletes);pendingCookies.length=0;pendingCookies.push(firebaseCookie(''));return reply({user:null,deleted:true},200,'');
   }
+  // Return only the rows touched by a single list action, in the same D1 transaction.
+  async function changedRows(user,kind,ids,statements,query){
+   statements.push(env.DB.prepare(query+' AND drama_id IN (SELECT value FROM json_each(?))').bind(user.id,JSON.stringify(ids)));
+   const results=await env.DB.batch(statements);
+   return reply({user,delta:{kind,ids,rows:results.at(-1).results}});
+  }
+  if(path==='/api/account/personal'&&body.delta===true&&body.operation==='like'){
+   const user=await session();if(!user)return reply({error:'请先登录'},401);
+   const {ids,value}=body;
+   if(!Array.isArray(ids)||!ids.length||ids.length>200||ids.some(id=>typeof id!=='string'||!/^[A-Za-z0-9_-]{1,200}$/.test(id))||typeof value!=='boolean')return reply({error:'标记格式不正确'},400);
+   const keys=JSON.stringify([...new Set(ids)]);
+   const check=await env.DB.prepare(`WITH requested AS (SELECT value AS id FROM json_each(?))
+    SELECT (SELECT COUNT(*) FROM account_personal WHERE account_id=?)+(SELECT COUNT(*) FROM requested WHERE id NOT IN (SELECT drama_id FROM account_personal WHERE account_id=?)) AS total,
+    EXISTS(SELECT 1 FROM account_dislikes WHERE account_id=? AND drama_id IN (SELECT id FROM requested)) AS blocked`).bind(keys,user.id,user.id,user.id).first();
+   if(value&&check.blocked)return reply({error:'已狠踩的剧集不能点赞，请先取消狠踩'},400);
+   if(check.total>5000)return reply({error:'最多保存 5000 条个人剧集记录'},400);
+   const write=env.DB.prepare(`INSERT INTO account_personal(account_id,drama_id,liked,liked_at)
+    SELECT ?,value,?,? FROM json_each(?) WHERE true
+    ON CONFLICT(account_id,drama_id) DO UPDATE SET liked=excluded.liked,
+    liked_at=CASE WHEN liked=1 AND excluded.liked=1 THEN liked_at ELSE excluded.liked_at END`).bind(user.id,+value,value?now:0,keys);
+   return await changedRows(user,'likes',ids,[write],'SELECT drama_id,liked_at AS stamp FROM account_personal WHERE liked=1 AND account_id=?');
+  }
   if(path==='/api/account/personal'){const user=await session();if(!user)return reply({error:'请先登录'},401);try{return reply({user,personal:await mutatePersonal(env,user.id,body),watchlist:await watchlist(user.id)});}catch(error){if(error.publicStatus)return reply({error:error.message},error.publicStatus);throw error;}}
   if(path==='/api/account/watchlist'){
    const user=await session();if(!user)return reply({error:'登录已过期，请重新登录'},401);const ids=body.ids,status=body.status;
    if(!Array.isArray(ids)||!ids.length||ids.length>200||ids.some(id=>typeof id!=='string'||!/^[A-Za-z0-9_-]{1,200}$/.test(id))||![null,'watched','want'].includes(status)||(body.merge!==undefined&&typeof body.merge!=='boolean'))return reply({error:'清单数据格式不正确'},400);
    const current=await watchlist(user.id);if(status&&Object.keys(current).length+[...new Set(ids)].filter(id=>!Object.hasOwn(current,id)).length>5000)return reply({error:'最多标记 5000 条剧集记录'},400);
-   const statements=[...new Set(ids)].map(id=>status?env.DB.prepare(body.merge?'INSERT OR IGNORE INTO account_watchlist(account_id,drama_id,status,updated_at) VALUES (?,?,?,?)':'INSERT INTO account_watchlist(account_id,drama_id,status,updated_at) VALUES (?,?,?,?) ON CONFLICT(account_id,drama_id) DO UPDATE SET status=excluded.status,updated_at=CASE WHEN account_watchlist.status=excluded.status THEN account_watchlist.updated_at ELSE excluded.updated_at END').bind(user.id,id,status,body.merge?importedTime(body.addedAt,id):now):env.DB.prepare('DELETE FROM account_watchlist WHERE account_id=? AND drama_id=?').bind(user.id,id));if(!body.merge&&status!=='want')for(const id of new Set(ids))statements.push(env.DB.prepare('UPDATE account_personal SET following=0 WHERE account_id=? AND drama_id=?').bind(user.id,id));await env.DB.batch(statements);return reply({user,watchlist:await watchlist(user.id)});
+   const statements=[...new Set(ids)].map(id=>status?env.DB.prepare(body.merge?'INSERT OR IGNORE INTO account_watchlist(account_id,drama_id,status,updated_at) VALUES (?,?,?,?)':'INSERT INTO account_watchlist(account_id,drama_id,status,updated_at) VALUES (?,?,?,?) ON CONFLICT(account_id,drama_id) DO UPDATE SET status=excluded.status,updated_at=CASE WHEN account_watchlist.status=excluded.status THEN account_watchlist.updated_at ELSE excluded.updated_at END').bind(user.id,id,status,body.merge?importedTime(body.addedAt,id):now):env.DB.prepare('DELETE FROM account_watchlist WHERE account_id=? AND drama_id=?').bind(user.id,id));if(!body.merge&&status!=='want')for(const id of new Set(ids))statements.push(env.DB.prepare('UPDATE account_personal SET following=0 WHERE account_id=? AND drama_id=?').bind(user.id,id));if(body.delta===true&&!body.merge)return await changedRows(user,'watch',ids,statements,'SELECT drama_id,status,updated_at AS stamp FROM account_watchlist WHERE account_id=?');await env.DB.batch(statements);return reply({user,watchlist:await watchlist(user.id)});
   }
   if(path==='/api/account/dislikes'){
    const user=await session();if(!user)return reply({error:'登录已过期，请重新登录',code:'login_required'},401);
@@ -78,7 +100,7 @@ async function accountEndpoint(request,env){
    const user=await session();if(!user)return reply({error:'登录已过期，请重新登录',code:'login_required'},401);
    const add=body.add??[],remove=body.remove??[];if(!Array.isArray(add)||!Array.isArray(remove)||add.length+remove.length>200||[...add,...remove].some(id=>typeof id!=='string'||!/^[A-Za-z0-9_-]{1,200}$/.test(id)))return reply({error:'收藏数据格式不正确'},400);
    const count=await env.DB.prepare('SELECT COUNT(*) AS n FROM account_favorites WHERE account_id=?').bind(user.id).first();if(count.n+new Set(add).size>5000)return reply({error:'最多保存 5000 条收藏'},400);
-   const statements=[...new Set(remove)].map(id=>env.DB.prepare('DELETE FROM account_favorites WHERE account_id=? AND drama_id=?').bind(user.id,id));for(const id of new Set(add))statements.push(env.DB.prepare('INSERT OR IGNORE INTO account_favorites(account_id,drama_id,created_at) VALUES (?,?,?)').bind(user.id,id,body.merge?importedTime(body.addedAt,id):now));if(statements.length)await env.DB.batch(statements);return reply({user,favorites:await favorites(user.id),dislikes:await dislikes(user.id),watchlist:await watchlist(user.id)});
+   const statements=[...new Set(remove)].map(id=>env.DB.prepare('DELETE FROM account_favorites WHERE account_id=? AND drama_id=?').bind(user.id,id));for(const id of new Set(add))statements.push(env.DB.prepare('INSERT OR IGNORE INTO account_favorites(account_id,drama_id,created_at) VALUES (?,?,?)').bind(user.id,id,body.merge?importedTime(body.addedAt,id):now));if(body.delta===true&&!body.merge)return await changedRows(user,'favorites',[...add,...remove],statements,'SELECT drama_id,created_at AS stamp FROM account_favorites WHERE account_id=?');if(statements.length)await env.DB.batch(statements);return reply({user,favorites:await favorites(user.id),dislikes:await dislikes(user.id),watchlist:await watchlist(user.id)});
   }
   const scope=path.split('/').at(-1),ip=await digest(request.headers.get('cf-connecting-ip')||'unknown'),rateKey=`${scope}:${ip}:${Math.floor(now/900000)}`;
   await env.DB.batch([env.DB.prepare('DELETE FROM account_rate_limits WHERE expires_at<?').bind(now-86400000),env.DB.prepare('INSERT INTO account_rate_limits(key,attempts,expires_at) VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET attempts=attempts+1').bind(rateKey,now+900000)]);const rate=await env.DB.prepare('SELECT attempts FROM account_rate_limits WHERE key=?').bind(rateKey).first();if(rate.attempts>(scope==='register'?5:15))return reply({error:'尝试次数较多，请 15 分钟后再试'},429);

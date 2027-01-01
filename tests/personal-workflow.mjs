@@ -23,6 +23,18 @@ async function call(who,url,body){const headers={origin:base};if(who.cookie)head
 try{
  const a=browser(),b=browser(),other=browser(),creds={username:'PersonalUser',password:'personal-password'};await call(a,'/api/account/register',creds);await call(b,'/api/account/login',creds);
  const change=(who,body)=>call(who,'/api/account/personal',body),read=async who=>(await call(who,'/api/account/personal')).body.personal;
+ for(const [path,add,remove] of [
+  ['personal',{operation:'like',ids:['quick'],value:true},{operation:'like',ids:['quick'],value:false}],
+  ['watchlist',{ids:['quick'],status:'watched'},{ids:['quick'],status:null}],
+  ['favorites',{add:['quick']},{remove:['quick']}]
+ ]){
+  const post=body=>call(a,'/api/account/'+path,{...body,delta:true});
+  const result=await post(add);
+  assert.equal(result.status,200,JSON.stringify(result.body));
+  assert.equal(result.body.delta.rows[0].drama_id,'quick');
+  assert.ok(result.body.delta.rows[0].stamp>0);
+  assert.deepEqual((await post(remove)).body.delta.rows,[]);
+ }
  assert.equal((await change(a,{operation:'like',ids:['a'],value:true})).status,200);assert.deepEqual((await read(b)).likes,['a']);
  await change(a,{operation:'vault',ids:['b'],value:true});assert.ok((await read(b)).likes.includes('b'));await change(a,{operation:'vault',ids:['c'],value:true});await change(a,{operation:'move',ids:['c'],beforeId:'b'});assert.deepEqual((await read(b)).vault,['c','b']);
  await change(a,{operation:'vault',ids:['c'],value:false});await change(a,{operation:'vault',ids:['d'],value:true});assert.deepEqual((await read(b)).vault,['b','d'],'append after removal preserves order');
