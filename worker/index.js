@@ -3,6 +3,7 @@ export default {async fetch(request,env,ctx){
  const url=new URL(request.url);
  if(Object.hasOwn(PUBLIC_FILES,url.pathname)){if(!['GET','HEAD'].includes(request.method))return new Response('Method not allowed',{status:405});return new Response(request.method==='HEAD'?null:PUBLIC_FILES[url.pathname],{headers:{'content-type':'text/plain; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});}
  if(url.pathname==='/source-code.zip'){const asset=await env.ASSETS.fetch(request);return new Response(asset.body,{headers:{'content-type':'application/zip','content-disposition':'attachment; filename=conclusionsearch-source.zip','cache-control':'public, max-age=300'}});}
+ if(url.pathname==='/api/plot-search')return searchPlots(request,env);
  if(url.pathname==='/api/flower-wall')return flowerWall(url,env,ctx);
  if(url.pathname==='/api/widget'){
   const {items}=await getCatalog(env);
@@ -44,3 +45,17 @@ export default {async fetch(request,env,ctx){
  if(url.pathname==='/'||url.pathname==='/index.html'||url.pathname==='/auth/email')return new Response(request.method==='HEAD'?null:HTML,{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store, max-age=0','pragma':'no-cache','expires':'0'}});
  return new Response('Not found',{status:404});
 },async scheduled(event,env,ctx){ctx.waitUntil(event.cron==='7,37 * * * *'?syncShortMew(env):runCatalogRefresh(env));}};
+
+async function searchPlots(request,env){
+ const terms=[...new Set((new URL(request.url).searchParams.get('q')||'').trim().toLowerCase().split(/\s+/).filter(Boolean))];
+ if(!terms.length||terms.length>6||terms.join(' ').length>100)return json({error:'请输入 1 至 6 个关键词，共不超过 100 字'},400);
+ try{
+  const conditions=terms.map(()=> 'instr(lower(description),?)>0').join(' AND ');
+  const {results}=await env.DB.prepare('SELECT drama_id AS id,description FROM drama_intros WHERE '+conditions+' ORDER BY updated_at DESC,drama_id').bind(...terms).all();
+  const hits=results.map(({id,description})=>{
+   const pos=description.toLowerCase().indexOf(terms[0]),start=Math.max(0,pos-30),end=pos+terms[0].length+70;
+   return [id,(start?'…':'')+description.slice(start,end)+(end<description.length?'…':'')];
+  });
+  return json({hits});
+ }catch{return json({error:'剧情搜索暂时不可用，请稍后重试'},503)}
+}
