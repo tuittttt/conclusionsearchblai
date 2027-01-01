@@ -32,3 +32,13 @@ assert.equal(tagged.flowerId,722);
 const wall=topFlowerMessages({id:722,items:Array.from({length:21},(_,n)=>({text:'弹幕'+n,n,mine:false}))},722);
 assert.deepEqual(wall,Array.from({length:15},(_,i)=>({text:'弹幕'+(20-i),likes:20-i})));
 assert.throws(()=>topFlowerMessages({id:723,items:[]},722));
+const flowerBadge=async (counts,override)=>{
+ const [row]=await normalizeFlower({items:[{id:1212,title:'当新年找到我们 When the New Year Finds Us'}]},null,null,[],{options:['甜宠'],tags:Object.entries(counts).map(([tag,count])=>({id:1212,tag,count}))},{items:{1212:override}});
+ assert.ok(row.tags.every(t=>t==='甜宠'));
+ return row.completion;
+};
+assert.equal(await flowerBadge({'未完结':1,'甜宠':2}),'未完结');
+assert.equal(await flowerBadge({'未完结':1,'已完结':4}),'已完结');
+assert.equal(await flowerBadge({'未完结':8},'已完结'),'已完结');
+assert.equal(await flowerBadge({'已完结':5,'本季完结':2,'蹲第二季':1}),'分季完结');
+assert.equal(await flowerBadge({'甜宠':2}),'');

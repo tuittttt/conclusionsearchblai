@@ -55,13 +55,32 @@ function uniqueFlowerRows(rows){
  }
  return [...groups.values()];
 }
+// Match the title badge on Flower: a moderator decision overrides the vote totals.
+const flowerStatusVotes=new Map([['已完结',0],['完结',0],['未完结',1],['没完结',1],['本季完结',2],['蹲第二季',2],['蹲第三季',2]]);
+function flowerCompletion(override,votes,previous){
+ if(override==='本季完结')return '分季完结';
+ if(completionOf(override))return completionOf(override);
+ if(!votes)return previous||'';
+ const [done,ongoing,season]=votes;
+ if(ongoing>done+season)return '未完结';
+ if(season>=done||(season>=3&&season*2>=done))return '分季完结';
+ return '已完结';
+}
 async function normalizeFlower(raw,reviews,fetchedAt,previous=[],tagData=null,badgeData=null){
  if(!Array.isArray(raw.items))throw Error('目录格式不正确');
  const ratingsReady=(Array.isArray(reviews?.reviews)||Array.isArray(reviews?.dramas))&&reviews.ready;
  const tagsReady=Array.isArray(tagData?.tags)&&Array.isArray(tagData?.options),tagMap=new Map();
+ const votes=new Map(),oldStatus=new Map(previous.map(r=>[r.flowerId,r.completion]));
  const allowedTags=new Set(tagsReady?tagData.options:[]);
  if(tagsReady)for(const t of tagData.tags){
-  if(typeof t.tag!=='string'||!(Number(t.count)>0)||(allowedTags.size&&!allowedTags.has(t.tag)))continue;
+  if(typeof t.tag!=='string'||!(Number(t.count)>0))continue;
+  if(flowerStatusVotes.has(t.tag)){
+   const id=Number(t.id),totals=votes.get(id)||[0,0,0];
+   totals[flowerStatusVotes.get(t.tag)]+=Number(t.count);
+   votes.set(id,totals);
+   continue;
+  }
+  if(allowedTags.size&&!allowedTags.has(t.tag))continue;
   const key=t.id?'id:'+t.id:typeof t.drama==='string'?keyName(t.drama):'';
   if(key)tagMap.set(key,[...(tagMap.get(key)||[]),t.tag]);
  }
@@ -77,7 +96,7 @@ async function normalizeFlower(raw,reviews,fetchedAt,previous=[],tagData=null,ba
   const names=flowerNames(x.title),legacy=keyName(names.en)===keyName("The CEO's Manservant")?'ceo':keyName(names.en)===keyName('Signed By My Dangerous Agent')?'agent':null;
   const stable=String(x.image||'').match(/[a-f0-9]{8}-[a-f0-9-]{27,}/i)?.[0]||(await digest(x.title)).slice(0,24);
   const id=legacy||'a-'+stable,s=matchedScores.get(ratingKey(x.title));
-  return {id,...names,source:'a',flowerId:Number(x.id)||undefined,completion:completionOf(badgeData?.items?.[x.id])||undefined,...(x.update?{flowerUpdate:String(x.update_note||'').trim()||'有更新'}:{}),sourceId:String(x.title),sourceTitle:x.title,description:flowerIntroText(x.description),date:x.date||null,sortAt:preciseTime(x.updated_at)||preciseTime(x.added_at),sourceOrder,type:'AI剧',tags:cleanTags(tagsReady?(tagMap.get("id:"+x.id)||tagMap.get(keyName(x.title))||[]):(previousTags.get(keyName(x.title))||[])),cover:safeURL(x.thumbnail||x.image,SOURCE_URLS.a),score:(summaryScores.has(String(x.id))?summaryScores.get(String(x.id)):(s?scoreValue(s[0]/s[1],s[1]):null))||flowerSummaryScore(x.rating)||((!ratingsReady||reviews.stale)?previousScores.get(keyName(x.title)):null)||(!ratingsReady?flowerBackupScores.get(keyName(x.title)):null)||null,url:SOURCE_URLS.a+'drama.html?title='+encodeURIComponent(x.title)+'&drama='+encodeURIComponent(x.title),linkKey:(legacy||id)+'-a',resources:Object.entries(x.links||{}).map(([label,url])=>({label,url:safeURL(url)})).filter(r=>r.url),fetchedAt};
+  return {id,...names,source:'a',flowerId:Number(x.id)||undefined,completion:flowerCompletion(badgeData?.items?.[x.id],votes.get(Number(x.id)),tagsReady?null:oldStatus.get(Number(x.id))),...(x.update?{flowerUpdate:String(x.update_note||'').trim()||'有更新'}:{}),sourceId:String(x.title),sourceTitle:x.title,description:flowerIntroText(x.description),date:x.date||null,sortAt:preciseTime(x.updated_at)||preciseTime(x.added_at),sourceOrder,type:'AI剧',tags:cleanTags(tagsReady?(tagMap.get("id:"+x.id)||tagMap.get(keyName(x.title))||[]):(previousTags.get(keyName(x.title))||[])),cover:safeURL(x.thumbnail||x.image,SOURCE_URLS.a),score:(summaryScores.has(String(x.id))?summaryScores.get(String(x.id)):(s?scoreValue(s[0]/s[1],s[1]):null))||flowerSummaryScore(x.rating)||((!ratingsReady||reviews.stale)?previousScores.get(keyName(x.title)):null)||(!ratingsReady?flowerBackupScores.get(keyName(x.title)):null)||null,url:SOURCE_URLS.a+'drama.html?title='+encodeURIComponent(x.title)+'&drama='+encodeURIComponent(x.title),linkKey:(legacy||id)+'-a',resources:Object.entries(x.links||{}).map(([label,url])=>({label,url:safeURL(url)})).filter(r=>r.url),fetchedAt};
  })));
 }
 function isSweetLGBT(record){const labels=cleanTags(record.tags).map(t=>t.normalize('NFKC').toUpperCase().replace(/\s/g,''));return !labels.some(t=>['BG','OBG'].includes(t))&&labels.some(t=>['OBL','OGL','BL','GL','LGBT','LGBT+','LGBTQ','LGBTQ+','LGBTQIA+'].includes(t));}
