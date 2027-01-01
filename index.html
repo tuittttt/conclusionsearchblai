@@ -1118,7 +1118,7 @@ document.addEventListener('click',e=>{
  const btn=e.target.closest('[data-sheet-id]');if(!btn)return;
  const r=data.find(x=>x.id===btn.dataset.sheetId);if(!r)return;
  const res=r.resources||[];
- openSheet(SOURCE_NAMES[r.source],'<p>'+esc(r.sourceTitle||r.title)+'</p>'+res.map((link,i)=>'<a class="drive" data-resource-watch="'+esc(btn.dataset.key)+'" href="/go/'+esc(r.linkKey)+'-resource-'+i+'" target="_blank" rel="noopener noreferrer">'+esc(link.label)+'<span>↗</span></a>').join('')+'<p class="sheet-sub">'+(r.source==='e'?'原站评分 '+(r.originalScore||'—')+' / 10':'收录日期 '+esc(r.date||'未注明'))+'</p><details><summary>查看原站标签</summary><div class="pillset">'+recordTags(r).map(t=>'<span>'+esc(t)+'</span>').join('')+'</div></details>');
+ openSheet(SOURCE_NAMES[r.source],'<p>'+esc(r.sourceTitle||r.title)+'</p>'+res.map((link,i)=>'<a class="drive" data-resource-watch="'+esc(btn.dataset.key)+'" href="'+resourceHref(r,i)+'" target="_blank" rel="noopener noreferrer">'+esc(link.label)+'<span>↗</span></a>').join('')+'<p class="sheet-sub">'+(r.source==='e'?'原站评分 '+(r.originalScore||'—')+' / 10':'收录日期 '+esc(r.date||'未注明'))+'</p><details><summary>查看原站标签</summary><div class="pillset">'+recordTags(r).map(t=>'<span>'+esc(t)+'</span>').join('')+'</div></details>');
 });
 document.querySelectorAll('.pager button[aria-label]').forEach(b=>b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>');
 const bio=document.createElement('dialog');
@@ -1135,7 +1135,7 @@ function openBio(id,fromHistory=false){
  const platforms=dramaPlatforms(g);
  const updates=g.members.filter(m=>m.flowerUpdate||m.pageUpdate).map(m=>`<div class="bio-update"><b>${esc(siteBrief[m.source])}</b><span>${esc(m.flowerUpdate||'已更新')}</span><small>${esc(m.date||'')}</small></div>`).join('');
 
- const resources=entries.map(m=>section(m,`<p>${esc(m.sourceTitle||m.title)}</p><div class="bio-row">${sourceNameLink(m)}<small>${m.date?esc(m.date):''}</small></div><div class="bio-links">${(m.resources||[]).map((r,i)=>`<a href="/go/${esc(m.linkKey)}-resource-${i}" target="_blank" rel="noopener noreferrer" data-resource-watch="${esc(g.id)}">${esc(r.label)} ↗</a>`).join('')}</div>`)).join('');
+ const resources=entries.map(m=>section(m,`<p>${esc(m.sourceTitle||m.title)}</p><div class="bio-row">${sourceNameLink(m)}<small>${m.date?esc(m.date):''}</small></div><div class="bio-links">${(m.resources||[]).map((r,i)=>`<a href="${resourceHref(m,i)}" target="_blank" rel="noopener noreferrer" data-resource-watch="${esc(g.id)}">${esc(r.label)} ↗</a>`).join('')}</div>`)).join('');
  bio.innerHTML=`<div class="bio-top"><button id="bio-close" aria-label="返回列表">‹ 返回</button><b>剧集详情</b><span></span></div><div class="bio-content"><div class="bio-main"><div class="bio-cover"><button class="bio-img" aria-label="查看大图">${covers.length?'<img referrerpolicy="no-referrer" alt="'+esc(g.title)+'">':'暂无封面'}</button><div class="bio-watch"></div></div><div><h2>${esc(g.title)}${completionBadge(g,true)}</h2><p>${esc(g.en||'')}</p>${alt.length?'<details><summary>其他名字 · '+alt.length+'</summary>'+alt.map(esc).join(' / ')+'</details>':''}</div></div>
  ${updates}<div class="bio-platform"><b>播放平台</b>${platforms.map(t=>'<span>'+esc(t)+'</span>').join('')||'<small>暂无平台信息</small>'}</div>
  <div class="bio-actions" role="group" aria-label="我的剧集操作"></div><div class="bio-notes">${notesCard(g)}</div><div class="bio-tabs"><button>剧集标签</button><button>来源与资源</button><button>剧情简介</button>${flower?'<button>弹幕墙</button>':''}</div>

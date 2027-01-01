@@ -593,6 +593,7 @@ function tapLibrary(kind){
  jumpRequested=true;
  render();
 }
+let renderedGroups=new Map();
 function render(){
  document.querySelector("#drama-page[open] .bio-actions")?.repaint?.();
  renderAppliedFilters();
@@ -611,6 +612,7 @@ function render(){
  $('#open-date-calendar').textContent=$('#date-filter').value?($('#date-filter').value+($('#date-end').value==='same'?'（同一天）':' 至 '+($('#date-end').value||'今'))):'收录日期 ▦';
  const endValue=$('#date-end').value;$('#open-end-date').textContent=(endValue==='same'?'同一天':endValue||'至今')+' ▾';
  const q=norm($('#q').value);const groups=groupedCatalog();
+ renderedGroups=new Map(groups.map(g=>[g.id,g]));
  if(watchFilter!=='want'||$('#want-kind').value!=='following')openReads.clear();
  $('#clear-updates').hidden=!groups.some(g=>hasLibraryUpdate(g)||g.members.some(m=>pageUnread(m)&&newerThanWatch(g,m)));
  $('#want').classList?.toggle('has-update',groups.some(hasFollowUpdate));
@@ -923,7 +925,17 @@ function offerWatchImport(){if(!pendingWatchImport||!catalogLoaded||(watchImport
 $('#cancel-watch-import').onclick=()=>{if(watchImportBusy)return;clearWatchImport();closeAccountDialog('#watch-import-dialog');};
 $('#confirm-watch-import').onclick=async()=>{if(!pendingWatchImport||watchImportBusy)return;if(!account){watchImportOffered=false;closeAccountDialog('#watch-import-dialog');showAccountDialog();return;}if(account.username.normalize('NFKC').toLowerCase()!==pendingWatchImport.username.normalize('NFKC').toLowerCase())return;const epoch=accountEpoch,groups=watchImportGroups(),ids=[...new Set(groups.flatMap(g=>g.members.map(m=>m.id)))];if(!ids.length)return;watchImportBusy=true;$('#confirm-watch-import').disabled=true;$('#cancel-watch-import').disabled=true;$('#watch-import-error').textContent='正在导入…';try{await watchSaveQueue;for(let i=0;i<ids.length;i+=100){if(epoch!==accountEpoch)throw Error('登录状态已变化，请重新打开导入链接');const result=await accountRequest('/api/account/watchlist',{ids:ids.slice(i,i+100),status:'watched'});if(epoch!==accountEpoch||result.user?.id!==account?.id)throw Error('登录状态已变化，请重试');watchState=result.watchlist;$('#watch-import-error').textContent='已处理 '+Math.min(i+100,ids.length)+' / '+ids.length+' 条来源记录';}clearWatchImport();closeAccountDialog('#watch-import-dialog');chooseLibrary('watched');$('#account-sync-status').textContent='已将 '+groups.length+' 组剧集加入已看，并同步到账号。';}catch(error){$('#watch-import-error').textContent=error.message;}finally{watchImportBusy=false;$('#confirm-watch-import').disabled=false;$('#cancel-watch-import').disabled=false;}};
 
-function resourceOpenedToWant(event){if(event.type==='auxclick'?event.button!==1:event.button!==0&&event.button!==undefined)return;const link=event.target.closest('a[data-resource-watch]');if(!link)return;const group=groupedCatalog().find(g=>g.id===link.dataset.resourceWatch);if(group)return toggleWatchStatus(group,'want',null,true);}
+function resourceHref(record,index){
+ const raw=record.resources?.[index]?.url;
+ if(typeof raw==='string'&&/^https:\/\//i.test(raw)){
+  try{
+   const u=new URL(raw);
+   if(u.protocol==='https:'&&!u.username&&!u.password)return esc(u.href);
+  }catch{}
+ }
+ return '/go/'+esc(record.linkKey)+'-resource-'+index;
+}
+function resourceOpenedToWant(event){if(event.type==='auxclick'?event.button!==1:event.button!==0&&event.button!==undefined)return;const link=event.target.closest('a[data-resource-watch]');if(!link)return;const group=renderedGroups.get(link.dataset.resourceWatch)||groupedCatalog().find(g=>g.id===link.dataset.resourceWatch);if(group)return toggleWatchStatus(group,'want',null,true);}
 $('#result').addEventListener('click',resourceOpenedToWant);$('#result').addEventListener('auxclick',resourceOpenedToWant);
 
 $('#retry-catalog').onclick=()=>loadCatalog(true);
