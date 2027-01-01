@@ -189,10 +189,12 @@ $('#poster-viewer').addEventListener('close',()=>{
  $('#poster-large').removeAttribute('src');
  setPageScrollLock('poster',false);
 });
-function setupCover(img,d){
+function setupCover(img,d,preview=false,observer=coverObserver){
+ if(!preview){
  img.onclick=e=>{e.stopPropagation();showPoster(img)};
  img.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showPoster(img)}};
- const urls=coverCandidates(d),key=urls.join('|');
+ }
+ const urls=preview?[...new Set([...coverCandidates(d.primary),...coverCandidates(d)])]:coverCandidates(d),key=urls.join('|');
  const placeholder=img.parentElement?.querySelector('.cover-placeholder');
  const retry=img.parentElement?.querySelector('.cover-retry');
  let cursor=0,timer,attempt=0,reload=false;
@@ -201,7 +203,7 @@ function setupCover(img,d){
   if(timer)clearTimeout(timer);
   const token=++attempt;
   img.style.opacity='0';
-  if(placeholder){placeholder.hidden=false;placeholder.textContent=urls.length?'加载中…':'暂无封面';}
+  if(placeholder){placeholder.hidden=false;placeholder.textContent=cursor>=urls.length?'暂无封面':'加载中…';}
   if(cursor>=urls.length){
    img.hidden=true;img.removeAttribute('src');
    if(!urls.length||!retry)return;
@@ -227,8 +229,8 @@ function setupCover(img,d){
  }
  if(coverObserver&&urls.length){
   img.hidden=false;img.style.opacity='0';img.loading='eager';
-  placeholder.textContent='加载中…';
-  img.startCover=next;coverObserver.observe(img);
+  if(placeholder)placeholder.textContent='加载中…';
+  img.startCover=next;observer.observe(img);
  }else next();
 }
 const selectedTags=[];
