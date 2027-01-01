@@ -4,7 +4,6 @@ const digest=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('
 async function aliasEndpoint(request,env){
  const path=new URL(request.url).pathname;
  if(!['/api/aliases','/api/aliases/vote','/api/aliases/withdraw'].includes(path))return null;
- const CATALOG=(await getCatalog(env)).items;
  const cookies=request.headers.get('cookie')||'';
  const match=cookies.match(/(?:^|;\s*)drama_visitor=([a-f0-9-]{36})(?:;|$)/);
  const visitor=match?.[1]||crypto.randomUUID();
@@ -43,7 +42,9 @@ async function aliasEndpoint(request,env){
    await env.DB.prepare('INSERT OR IGNORE INTO alias_votes (proposal_id,voter_hash,created_at) VALUES (?,?,?)').bind(body.id,voter,now).run();
   }else{
    const {kind,left_id,right_id}=body;
-   if(!['alias','merge','split'].includes(kind)||!CATALOG.some(d=>d.id===left_id))return reply({error:'请选择有效的剧集'},400);
+   if(!['alias','merge','split'].includes(kind)||typeof left_id!=='string'||!left_id)return reply({error:'请选择有效的剧集'},400);
+   const CATALOG=(await getCatalog(env)).items;
+   if(!CATALOG.some(d=>d.id===left_id))return reply({error:'请选择有效的剧集'},400);
    const reason=typeof body.reason==='string'?body.reason.trim():'';
    if(reason.length>500)return reply({error:'依据最多填写 500 字'},400);
    let left=left_id,right=null,alias=null,key;

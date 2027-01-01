@@ -637,7 +637,33 @@ function renderProposals(){
  bindProposalVotes();
 }
 async function loadAliases(){try{const r=await fetch('/api/aliases',{cache:'no-store'});if(!r.ok)throw Error();const result=await r.json();proposals=result.proposals;threshold=result.threshold;aliasLoaded=true;$('#community-status').textContent='';render();renderProposals();}catch{$('#community-status').textContent='社区提议暂时无法加载。已有样本仍可使用，请稍后点击刷新。';}}
-async function postAlias(path,body){const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});const result=await r.json();if(!r.ok)throw Error(result.error||'操作失败，请重试');proposals=result.proposals;threshold=result.threshold;aliasLoaded=true;render();renderProposals();}
+async function postAlias(path,body){
+ let r,result;
+ try{
+  r=await fetch(path,{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},body:JSON.stringify(body)});
+  result=await r.json();
+ }catch{}
+ if(r&&!r.ok&&r.status<500&&typeof result?.error==='string')throw Error(result.error);
+ if(!r?.ok||!Array.isArray(result?.proposals)){
+  // Verify the outcome without replaying a write after a gateway error.
+  let current;
+  try{
+   const check=await fetch('/api/aliases',{cache:'no-store'});
+   if(check.ok)current=await check.json();
+  }catch{}
+  const rows=current?.proposals;
+  const confirmed=Array.isArray(rows)&&(path.endsWith('/withdraw')?!rows.some(p=>p.id===body.id):rows.some(p=>{
+   if(!p.supported)return false;
+   if(body.id)return p.id===body.id;
+   if(p.kind!==body.kind)return false;
+   if(body.kind==='alias')return p.left_id===body.left_id&&norm(p.alias_name||'')===norm(body.alias_name);
+   return (p.left_id===body.left_id&&p.right_id===body.right_id)||(p.left_id===body.right_id&&p.right_id===body.left_id);
+  }));
+  if(!confirmed)throw Error('暂时无法确认操作结果'+(r?.status>=400?'（HTTP '+r.status+'）':'')+'。请稍后查看已有提议，确认未生效再重试。');
+  result=current;
+ }
+ proposals=result.proposals;threshold=result.threshold;aliasLoaded=true;render();renderProposals();
+}
 function updateProposalMode(){const pair=$('#proposal-kind').value!=='alias',split=$('#proposal-kind').value==='split';$('#alias-name-wrap').hidden=pair;$('#merge-target-wrap').hidden=!pair;$('#alias-name').required=!pair;$('#merge-target').required=pair;$('#merge-target-label').textContent=split?'选择要分开的另一条来源记录':'选择另一部剧';$('#merge-target-hint').textContent=split?'选择当前卡片中被误认成同一部剧的记录。通过后两条记录分开展示，并保留各自评分与链接。':'请核实英文名、角色或剧情，确认是同一部再合并。';updateMergeTargets();}
 function updateMergeTargets(){const id=$('#proposal-left').value,current=groupedCatalog().find(g=>g.members.some(m=>m.id===id)),query=norm($('#merge-query').value),split=$('#proposal-kind').value==='split';const options=(split?(current?.members||[]).filter(d=>d.id!==id):groupedCatalog().filter(d=>!d.manual&&d.id!==current?.id)).filter(d=>nameMatches([d.title,d.en,...d.aliases],query)).slice(0,40);$('#merge-target').innerHTML='<option value="">请选择另一条记录</option>'+options.map(d=>`<option value="${d.id}">${esc(d.title)} · ${split?esc(SOURCE_NAMES[d.source]):esc(d.en)}</option>`).join('');}
 function openProposal(id){$('#proposal-form').reset();$('#proposal-left').value=id;$('#proposal-drama-name').textContent=titleFor(id);updateMergeTargets();$('#proposal-error').textContent='';updateProposalMode();$('#proposal-dialog').showModal();}
