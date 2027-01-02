@@ -194,7 +194,7 @@ function setupCover(img,d,preview=false,observer=coverObserver){
  img.onclick=e=>{e.stopPropagation();showPoster(img)};
  img.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showPoster(img)}};
  }
- const urls=preview?[...new Set([...coverCandidates(d.primary),...coverCandidates(d)])]:coverCandidates(d),key=urls.join('|');
+ const urls=preview&&d.primary?[...new Set([...coverCandidates(d.primary),...coverCandidates(d)])]:coverCandidates(d),key=urls.join('|');
  const placeholder=img.parentElement?.querySelector('.cover-placeholder');
  const retry=img.parentElement?.querySelector('.cover-retry');
  let cursor=0,timer,attempt=0,reload=false;
@@ -507,10 +507,52 @@ function markWatch(d){
  const icon=(key,label,path)=>`<button type="button" class="markwatch" data-watch-group="${esc(d.id)}" data-watch="${key}" aria-label="${label}" title="${status===key?'取消':''}${label}" aria-pressed="${status===key}" data-status="${key}"><svg viewBox="0 0 24 24">${path}</svg></button>`;
  return icon('want','待看',watchIcons.待看)+icon('watched','已看',watchIcons.已看)
 }
+function waterfallCard(d,index){
+ const id=esc(d.id),vault=Number.isFinite(vaultRank(d)),down=d.members.some(m=>disliked.includes(m.id));
+ const favorite=d.members.some(m=>saved.includes(m.id)),platforms=dramaPlatforms(d);
+ const labels={e:'短',a:'种',b:'甜',c:'喵',d:'七'};
+ const scores=sourceEntries(d).filter(m=>m.score).sort((a,b)=>Number(b.source==='e')-Number(a.source==='e')).map(m=>
+  `<span class="score-pill" data-score-source="${m.source}" title="${esc(SOURCE_NAMES[m.source])}" aria-label="${esc(SOURCE_NAMES[m.source])} ${m.score[0].toFixed(1)} 分">${labels[m.source]} ${m.score[0].toFixed(1)}</span>`).join('');
+ const updated=hasLibraryUpdate(d)||d.members.some(m=>pageUnread(m)&&newerThanWatch(d,m));
+ return `<article class="card flow-card" style="--ratio:${[1.94,1.44,1.64,1.55,2,1.84][index%6]}">
+ <div class="flow-picture">
+ <span class="cover-placeholder">${d.manual?'个人剧集':'暂无封面'}</span>
+ ${d.manual?'':`<img data-flow-cover="${id}" alt="" referrerpolicy="no-referrer" decoding="async">`}
+ ${completionBadge(d)}${heartButton(d)}${markWatch(d)}
+ ${down?dislikeStamp(id):vault?vaultStamp(id):groupFollowing(d)?'<span class="following-stamp">追更</span>':''}
+ </div>
+ <div class="flow-info">
+ <button type="button" class="flow-title" data-open-bio="${id}">${extraLibrary==='vault'?'№ '+(index+1)+' · ':''}${updated?'<i aria-label="有更新"></i>':''}${esc(d.title)}</button>
+ <div class="flow-scores">${scores||'<small>暂无评分</small>'}</div>
+ <div class="flow-meta">${groupNote(d)?'<span aria-label="有备注" title="有备注">✎</span>':''}<span>${esc(d.manual?(d.date||'个人剧集'):platforms.join(' · '))}</span>
+ <button class="goldstar" data-id="${id}" aria-label="收藏" aria-pressed="${favorite}">${favorite?'★':'☆'}</button></div>
+ ${d.manual?`<div class="flow-manual"><button data-edit-manual="${id}">修改剧名</button><button data-delete-manual="${id}">删除</button></div>`:''}
+ ${vaultOrdering(d)}</div></article>`;
+}
+function sizeFlowCard(card){
+ const span=Math.ceil((card.getBoundingClientRect().height+10)/4);
+ if(span>2)card.style.gridRowEnd='span '+span;
+}
+const flowResize=typeof ResizeObserver==='function'?new ResizeObserver(entries=>{
+ for(const {target} of entries)if(target.isConnected)sizeFlowCard(target);
+}):null;
+function layoutWaterfall(){
+ flowResize?.disconnect();
+ const cards=[...document.querySelectorAll('#result .flow-card')];
+ const heights=cards.map(c=>c.getBoundingClientRect().height);
+ cards.forEach((card,i)=>{
+  if(heights[i])card.style.gridRowEnd='span '+Math.ceil((heights[i]+10)/4);
+  flowResize?.observe(card);
+  card.onclick=e=>{
+   if(!e.target.closest('button,a,details,input,form'))card.querySelector('.flow-title').click();
+  };
+ });
+}
 function dramaCard(d,compact){const resourcesHidden=$('#display-mode').value==='summary'&&!expandedCards.has(d.id);compact=collapsedCards.has(d.id)||((compact||groupFlag(d,'folded'))&&!expandedCards.has(d.id));const names=[...new Set(sourceEntries(d).map(m=>SOURCE_NAMES[m.source]))],isDisliked=d.members.some(m=>disliked.includes(m.id)),isVault=Number.isFinite(vaultRank(d));return `<article class="card${compact?' compact-card':''}${isDisliked?' disliked-card':''}${isVault?' vault-card':''}">${isDisliked?dislikeStamp(d.id):''}${isVault?vaultStamp(d.id):''}${groupFollowing(d)?'<span class="following-stamp" aria-label="追更">追更</span>':''}${heartButton(d)}<button class="goldstar" data-id="${d.id}" aria-label="收藏" aria-pressed="${d.members.some(m=>saved.includes(m.id))}">${d.members.some(m=>saved.includes(m.id))?'★':'☆'}</button>${extraLibrary==='vault'?`<div class="vault-number">典藏 № ${vaultGroups().findIndex(g=>g.id===d.id)+1}</div>`:''}<div class="top" data-expand-card="${d.id}">${d.manual?markWatch(d):`<div class="cover-column"><div class="cover"><span class="cover-placeholder">暂无封面</span><button type="button" class="cover-retry" hidden>重试封面</button><img role="button" tabindex="0" aria-haspopup="dialog" title="查看大图" loading="lazy" data-cover="${d.id}" alt="${esc(d.title)}封面" referrerpolicy="no-referrer" decoding="async" hidden>${markWatch(d)}</div>${platformBadges(d)}</div>`}<div class="drama-info"><h2><span role="button" tabindex="0" data-card-toggle="${d.id}" aria-haspopup="dialog">${esc(d.title)}</span>${completionBadge(d)}${flowerUpdateBadge(d)}</h2>${compact?`<div class="en">${esc(d.en)}</div>`:`<div class="en">${esc(d.en)}</div>${aliasPreview(d)}${d.manual?'':`<div class="cover-proposal-links">${[['alias','别名'],['merge','合并'],['split','拆分']].map(([kind,label])=>`<button type="button" data-suggest="${d.id}" data-suggest-kind="${kind}">${label}</button>`).join('<span aria-hidden="true">｜</span>')}</div>`}`}${d.manual?`<div class="manual-origin">手动添加 · 仅自己可见<span class="manual-added-date">添加日期：${esc(d.date||'未记录')}</span></div>`:scorePreview(d)}<button data-open-bio="${d.id}">详情 ›</button><div class="drama-controls">${watchButtons(d)}</div>${compact?'':`${proposalsFor(d)}`}</div></div>${compact?'':`<div class="card-actions"><button type="button" data-vault="${d.id}" aria-pressed="${Number.isFinite(vaultRank(d))}"><svg viewBox="0 0 24 24"><path d="M5 3h14v18l-7-5-7 5z"/></svg>${Number.isFinite(vaultRank(d))?'已典藏':'典藏'}</button><button data-dislike="${d.id}" aria-pressed="${d.members.some(m=>disliked.includes(m.id))}"><svg viewBox="0 0 24 24"><path d="M7 14H3V3h4m0 11V3h12l2 3-3 8h-5l1 6-3 1z"/></svg>${d.members.some(m=>disliked.includes(m.id))?'已狠踩':'狠踩'}</button><button type="button" data-personal-flag="following" data-flag-group="${d.id}" aria-pressed="${groupFollowing(d)}"><svg viewBox="0 0 24 24"><path d="M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20h4"/></svg>${groupFollowing(d)?'取消追更':'追更'}</button>${d.manual?`<button type="button" data-edit-manual="${d.id}">修改剧名</button><button type="button" class="delete-manual-button" data-delete-manual="${d.id}">删除</button>`:''}</div>`}<div class="card-note-tools">${notesCard(d)}<div class="card-secondary-links"><button type="button" data-personal-flag="folded" data-flag-group="${d.id}" aria-pressed="${groupFlag(d,'folded')}">${groupFlag(d,'folded')?'取消折叠':'折叠该剧'}</button>${introEntry(d)?'<span aria-hidden="true">｜</span>'+introEntry(d):''}</div></div>${compact||d.manual||!names.length?'':`<details class="source-details" ${resourcesHidden?'':'open'}><summary>来源与资源 · ${names.length} 站</summary><div class="rows">${sourceRows(d)}</div></details>`}${vaultOrdering(d)}</article>`;}
 const starAnchors=new Map();
 globalThis.addEventListener?.('resize',()=>requestAnimationFrame(positionStars));
 function positionStars(){
+ if($('#display-mode').value==='waterfall')return;
  const cards=document.querySelectorAll('#result .card');
  const positions=[];
  for(const card of cards){
@@ -663,7 +705,11 @@ function render(){
  $('#sky-more').hidden=!stream||page>=pages;
  if(stream)$('#catalog-summary').textContent=total+' 部剧集 · 已显示 '+Math.min(total,page*pageSize)+' 部';
  items=items.slice(stream?0:(page-1)*pageSize,page*pageSize);
- $('#result').innerHTML=items.length?items.map(d=>dramaCard(d,$('#display-mode').value==='compact')).join(''):'<div id="empty">'+(!catalogLoaded?(catalogLoading?'正在加载剧集目录…':'目录暂未加载，请重试。'):'没有匹配的剧集。')+'</div>';
+ const flow=$('#display-mode').value==='waterfall';
+ $('#result').classList?.toggle('flow-grid',flow&&items.length>0);
+ const switcher=$('#flow-toggle');
+ if(switcher?.dataset){switcher.dataset.mode=flow?'flow':'list';switcher.setAttribute('aria-label',flow?'切换为列表':'切换为瀑布流');}
+ $('#result').innerHTML=items.length?items.map((d,i)=>flow?waterfallCard(d,i+(stream?0:(page-1)*pageSize)):dramaCard(d,$('#display-mode').value==='compact')).join(''):'<div id="empty">'+(!catalogLoaded?(catalogLoading?'正在加载剧集目录…':'目录暂未加载，请重试。'):'没有匹配的剧集。')+'</div>';
  if(!catalogLoaded)$('#catalog-summary').textContent=catalogLoading?'正在加载网站目录…':'网站目录暂未加载，当前仅显示个人剧集。';
  if(jumpIndex>=0){
   const card=$('#result').children[stream?jumpIndex:jumpIndex%pageSize];
@@ -673,10 +719,12 @@ function render(){
    setTimeout(()=>card.classList.remove('update-target'),2400);
   }
  }
+ if(flow)layoutWaterfall();else flowResize?.disconnect();
  bindPersonalButtons(groups);paintPendingList();
  positionStars();
  document.querySelectorAll('[data-personal-flag]').forEach(b=>b.onclick=()=>{const group=groups.find(g=>g.id===b.dataset.flagGroup),flag=b.dataset.personalFlag;updatePersonal({operation:flag,ids:group.members.map(m=>m.id),value:flag==='following'?!groupFollowing(group):!groupFlag(group,flag)},b);});
  coverObserver?.disconnect();
+ if(flow)document.querySelectorAll('[data-flow-cover]').forEach(img=>setupCover(img,renderedGroups.get(img.dataset.flowCover),true));
  bindProposalVotes();document.querySelectorAll('[data-cover]').forEach(img=>setupCover(img,groups.find(d=>d.id===img.dataset.cover)));
  document.querySelectorAll('[data-watch]').forEach(b=>b.onclick=()=>toggleWatchStatus(groups.find(d=>d.id===b.dataset.watchGroup),b.dataset.watch,b));
  document.querySelectorAll('[data-dislike]').forEach(b=>b.onclick=()=>toggleDislike(groups.find(d=>d.id===b.dataset.dislike),b));
@@ -779,7 +827,7 @@ $('#want-kind').onchange=()=>{page=1;render();};
 try{$('#hide-folded').checked=localStorage.getItem('drama-hide-folded')==='true';}catch{}
 $('#hide-folded').onchange=()=>{page=1;try{localStorage.setItem('drama-hide-folded',String($('#hide-folded').checked));}catch{}render();};
 $('#hide-watched').onchange=()=>{page=1;try{localStorage.setItem('drama-hide-watched',String($('#hide-watched').checked));}catch{}render();};
-try{const mode=localStorage.getItem('drama-display-mode');$('#display-mode').value=['compact','summary','full'].includes(mode)?mode:'compact';}catch{}
+try{const mode=localStorage.getItem('drama-display-mode');$('#display-mode').value=['compact','summary','full','waterfall'].includes(mode)?mode:'waterfall';}catch{}
 try{$('#hide-unrated').checked=localStorage.getItem('drama-hide-unrated')==='true';}catch{}
 $('#hide-unrated').onchange=()=>{page=1;try{localStorage.setItem('drama-hide-unrated',String($('#hide-unrated').checked))}catch{}render();};
 $('#display-mode').onchange=()=>{expandedCards.clear();collapsedCards.clear();try{localStorage.setItem('drama-display-mode',$('#display-mode').value)}catch{}render();};
