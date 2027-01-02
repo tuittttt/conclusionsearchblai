@@ -742,12 +742,27 @@ function render(){
  });
  document.querySelectorAll('[data-card-toggle]').forEach(b=>b.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();toggleDrama(b.dataset.cardToggle)}});
  document.querySelectorAll('[data-expand-card]').forEach(top=>top.onclick=e=>{if(e.target.closest('button,a,input,select,textarea,summary,details,[role=button]'))return;toggleDrama(top.dataset.expandCard);});
- document.querySelectorAll('[data-suggest]').forEach(b=>b.onclick=()=>{openProposal(b.dataset.suggest);if(b.dataset.suggestKind){$('#proposal-kind').value=b.dataset.suggestKind;updateProposalMode();}});bindProposalVotes();offerWatchImport();
+ bindSuggestions();bindProposalVotes();offerWatchImport();
 }
 const titleFor=id=>data.find(d=>d.id===id)?.title||'未知剧集';
 function proposalTitleFor(id){const record=data.find(d=>d.id===id);return record?record.title+' · '+SOURCE_NAMES[record.source]:(catalogLoaded?'该记录已不在当前目录':'剧名加载中…');}
 function proposalRow(p){const split=p.kind==='split',pair=p.kind!=='alias';return `<article class="proposal"><div><span class="proposal-kind">${split?'拆分':pair?'合并':'别名'}</span> <strong>${esc(proposalTitleFor(p.left_id))}</strong><span class="proposal-pair">${split?'不是同一部':pair?'与':'也叫'}</span><strong>${esc(pair?proposalTitleFor(p.right_id):p.alias_name)}</strong></div>${p.reason?`<p class="proposal-reason">依据：${esc(p.reason)}</p>`:''}<div class="proposal-bottom"><span class="proposal-status ${p.approved?'approved':''}">${p.approved?(split?'已通过拆分':pair?'已通过':'已添加别名'):`${p.votes} / ${threshold} 个支持`}</span>${p.approved?`<span class="count">${p.votes} 个支持</span>`:p.own?`<button type="button" data-withdraw="${p.id}">撤回提议</button>`:`<button data-vote="${p.id}" ${p.supported?'disabled':''}>${p.supported?'本浏览器已支持':split?'确认不是同一部':'我也确认是同一部'}</button>`}</div></article>`;}
-function proposalsFor(d){const ids=new Set(d.members.map(m=>m.id));const related=proposals.filter(p=>!p.approved&&(ids.has(p.left_id)||(p.kind!=='alias'&&ids.has(p.right_id))));return related.length?`<section class="drama-proposals" aria-label="本剧别名、合并与拆分提议"><h3>本剧的别名 / 合并 / 拆分提议</h3>${related.map(proposalRow).join('')}</section>`:'';}
+function bindSuggestions(root=document){
+ root.querySelectorAll('[data-suggest]').forEach(b=>b.onclick=()=>{openProposal(b.dataset.suggest);if(b.dataset.suggestKind){$('#proposal-kind').value=b.dataset.suggestKind;updateProposalMode();}});
+}
+function renderBioProposals(){
+ const box=document.querySelector('#drama-page .bio-proposals');
+ if(!box)return;
+ const g=groupedCatalog().find(g=>g.members.some(m=>m.id===box.dataset.record));
+ if(!g)return;
+ const buttons=[['alias','别名'],['merge','合并'],['split','拆分']];
+ const related=relatedProposals(g),expanded=box.querySelector('details')?.open;
+ box.innerHTML='<div class="bio-suggest">'+buttons.map(([kind,label])=>`<button type="button" data-suggest="${esc(g.id)}" data-suggest-kind="${kind}">${label}</button>`).join('<span aria-hidden="true">｜</span>')+'</div>'+
+ (related.length?`<details ${expanded?'open':''}><summary>待确认的提议（${related.length}）</summary>${related.map(proposalRow).join('')}</details>`:'');
+ bindSuggestions(box);
+}
+function relatedProposals(d){const ids=new Set(d.members.map(m=>m.id));return proposals.filter(p=>!p.approved&&(ids.has(p.left_id)||(p.kind!=='alias'&&ids.has(p.right_id))));}
+function proposalsFor(d){const related=relatedProposals(d);return related.length?`<section class="drama-proposals" aria-label="本剧别名、合并与拆分提议"><h3>本剧的别名 / 合并 / 拆分提议</h3>${related.map(proposalRow).join('')}</section>`:'';}
 function bindProposalVotes(){
  document.querySelectorAll('[data-withdraw]').forEach(b=>b.onclick=async event=>{
   event.stopPropagation();
@@ -757,8 +772,9 @@ function bindProposalVotes(){
   try{await postAlias('/api/aliases/withdraw',{id:b.dataset.withdraw});$('#community-status').textContent='提议已撤回。';}
   catch(error){b.disabled=false;alert(error.message);}
  });
- document.querySelectorAll('[data-vote]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await postAlias('/api/aliases/vote',{id:b.dataset.vote});$('#community-status').textContent='支持已记录。达到 2 个浏览器支持后自动生效。';}catch(error){$('#community-status').textContent=error.message;b.disabled=false;}});}
+ document.querySelectorAll('[data-vote]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await postAlias('/api/aliases/vote',{id:b.dataset.vote});$('#community-status').textContent='支持已记录。达到 2 个浏览器支持后自动生效。';}catch(error){$('#community-status').textContent=error.message;if(b.closest('.bio-proposals'))alert(error.message);b.disabled=false;}});}
 function renderProposals(){
+ renderBioProposals();
  const pending=proposals.filter(p=>!p.approved),approved=proposals.filter(p=>p.approved);$('#proposal-list').innerHTML=aliasLoaded?`<details class="community-proposals"><summary>待确认的提议（${pending.length}）</summary>${pending.length?pending.map(proposalRow).join(''):'<p class="count">暂无待确认的提议</p>'}</details><details class="community-proposals"><summary>已通过的提议（${approved.length}）</summary>${approved.length?approved.map(proposalRow).join(''):'<p class="count">暂无已通过的提议</p>'}</details>`:'正在加载社区提议…';
  bindProposalVotes();
 }

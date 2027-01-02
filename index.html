@@ -572,6 +572,11 @@ html:is(html,#night) #drama-page .bio-tabs button[aria-pressed=true]{color:var(-
 #drama-page .bio-platform{margin:15px 0 0;font-size:14px}
 .bio-platform span{font-size:13px;padding:4px 8px}
 .bio-platform small{color:var(--soft)}
+#drama-page .bio-suggest{display:flex;align-items:center;color:var(--muted);gap:2px}
+html body #drama-page .bio-suggest button{background:none!important;color:var(--action)!important;border:0;box-shadow:none;padding:9px 12px;font:600 14px system-ui}
+#drama-page .bio-proposals summary{cursor:pointer;color:var(--action);padding:6px 12px;font-size:14px}
+#drama-page .bio-proposals h3{display:none}
+#drama-page .bio-proposals .proposal{overflow-wrap:anywhere}
 #drama-page .bio-notes details{background:var(--paper);padding:10px 14px;border-radius:13px;margin:0;color:var(--ink)}
 #drama-page .bio-notes summary{font:600 14px/1.6 system-ui;color:var(--action);cursor:pointer}
 #drama-page .bio-notes textarea{display:block;box-sizing:border-box;width:100%;background:var(--bg)!important;color:var(--ink)!important;border-radius:10px;margin:10px 0;padding:10px;font-size:16px}
@@ -1189,11 +1194,12 @@ function openBio(id,fromHistory=false){
  const resources=entries.map(m=>section(m,`<p>${esc(m.sourceTitle||m.title)}</p><div class="bio-row"><small>${m.date?esc(m.date):''}</small></div><div class="bio-links">${(m.resources||[]).map((r,i)=>`<a href="${resourceHref(m,i)}" target="_blank" rel="noopener noreferrer" data-resource-watch="${esc(g.id)}">${esc(r.label)} ↗</a>`).join('')}</div>`)).join('');
  bio.innerHTML=`<div class="bio-top"><button id="bio-close" aria-label="返回列表">‹ 返回</button><b>剧集详情</b><span></span></div><div class="bio-content"><div class="bio-main"><div class="bio-cover"><button class="bio-img" aria-label="查看大图">${covers.length?'<img referrerpolicy="no-referrer" alt="'+esc(g.title)+'">':'暂无封面'}</button><div class="bio-watch"></div></div><div><h2>${esc(g.title)}${completionBadge(g,true)}</h2><p>${esc(g.en||'')}</p>${alt.length?'<details><summary>其他名字 · '+alt.length+'</summary>'+alt.map(esc).join(' / ')+'</details>':''}</div></div>
  ${updates}<div class="bio-platform"><b>播放平台</b>${platforms.map(t=>'<span>'+esc(t)+'</span>').join('')||'<small>暂无平台信息</small>'}</div>
- <div class="bio-actions" role="group" aria-label="我的剧集操作"></div><div class="bio-notes">${notesCard(g)}</div><div class="bio-tabs"><button>剧集标签</button><button>来源与资源</button><button>剧情简介</button>${flower?'<button>弹幕墙</button>':''}</div>
+ <div class="bio-actions" role="group" aria-label="我的剧集操作"></div><div class="bio-notes">${notesCard(g)}</div>${g.manual?'':`<div class="bio-proposals" data-record="${esc(g.id)}"></div>`}<div class="bio-tabs"><button>剧集标签</button><button>来源与资源</button><button>剧情简介</button>${flower?'<button>弹幕墙</button>':''}</div>
  <div class="bio-pane">${tags||'<section class="bio-block">原站暂未提供标签</section>'}</div>
  <div class="bio-pane">${resources||'<section class="bio-block">暂无原站记录</section>'}</div>
  <div class="bio-pane"><section class="bio-block"><p id="bio-text">暂无剧情简介</p></section></div>${flower?'<div class="bio-pane"><section class="bio-block flower-wall" aria-live="polite"></section></div>':''}</div>`;
  bindNoteEditors(bio,[g]);
+ if(!g.manual){renderBioProposals();bindProposalVotes();}
  const actions=bio.querySelector('.bio-actions');
  const flag=name=>updatePersonal({operation:name,ids:g.members.map(m=>m.id),value:name==='following'?!groupFollowing(g):!groupFlag(g,name)});
  actions.repaint=()=>{
