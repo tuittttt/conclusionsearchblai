@@ -389,15 +389,17 @@ function setupFlowerHost(){
   render();
  };
 }
-function sourceNameLink(m){
- const mew=m.source==='e',copy=m.source==='b'||m.source==='d';
+function sourceNameLink(m,brief){
+ const label=typeof brief==='string'?brief:SOURCE_NAMES[m.source];
+ const mew=m.source==='e',copy=m.source==='b';
  if(mew&&!/^[1-9][0-9]*$/.test(m.sourceId))return `<span class="source-name">短喵</span>`;
  let url=mew?'https://www.shortmew.cn/dramas/'+m.sourceId:'/go/'+m.linkKey;
+ if(m.sourceId && (m.source==='c'||m.source==='d'))url=(m.source==='c'?'https://mztj666.com/':'https://www.pagevii.com/')+'?drama='+encodeURIComponent(m.sourceId);
  if(m.source==='a'&&m.sourceTitle){
   const title=encodeURIComponent(m.sourceTitle);
   url='https://'+flowerHost+'/drama.html?title='+title+'&amp;drama='+title;
  }
- return `<a class="source-name" ${copy?`data-copy="${m.id}" title="复制剧名并打开原站"`:''} href="${url}" target="_blank" rel="noopener noreferrer">${SOURCE_NAMES[m.source]}</a>`;
+ return `<a class="${typeof brief==='string'?'origin-name':'source-name'}" ${copy?`data-copy="${esc(m.id)}" title="复制剧名并打开原站"`:''} href="${url}" target="_blank" rel="noopener noreferrer">${esc(label)}${copy&&typeof brief==='string'?' · 复制剧名去搜索':''}</a>`;
 }
 function sourceRows(d){
  return sourceEntries(d).map(m=>{
@@ -819,7 +821,7 @@ async function waitForManualRefresh(){
  throw Error('暂时未能确认更新完成，已有数据保留，请稍后再试。');
 }
 $('#refresh-catalog').onclick=async()=>{const button=$('#refresh-catalog');button.disabled=true;$('#refresh-status').textContent='正在读取四个原站，通常需要几秒到几十秒，请稍候…';try{const startedAt=Date.now();let r,result;try{const reply=await refreshJSONRequest('/api/refresh',{method:'POST'},90000);r=reply.response;result=reply.result;}catch{r={ok:true};result=await waitForManualRefresh();}if(!r.ok&&!result.recovered&&result.status!=='already_started')throw Error(result.error||'更新失败，请稍后重试');if(result.status==='already_started')result=await waitForManualRefresh();{const failures=(result.sources||[]).filter(s=>!s.ok);$('#refresh-status').textContent=failures.length?'已更新可用来源；'+failures.map(s=>SOURCE_NAMES[s.source]).join('、')+'暂时失败，已保留上次数据。':'四个来源已更新成功。';const warnings=(result.sources||[]).filter(s=>s.warning);if(warnings.length)$('#refresh-status').textContent+=' '+warnings.map(s=>SOURCE_NAMES[s.source]+'：'+s.warning).join('；');}dramaIntroCache.clear();await loadCatalog(true);await loadAliases();}catch(error){$('#refresh-status').textContent=error?.name==='SyntaxError'?'更新结果格式异常，已有数据保留，请稍后重试。':error?.name==='TypeError'?'更新连接中断，已有数据保留，请稍后重试。':error.message;}finally{button.disabled=false;}};
-$('#result').addEventListener('click',e=>{const link=e.target.closest('[data-copy]');if(!link)return;const d=data.find(x=>x.id===link.dataset.copy),status=$('#copy-status');if(!navigator.clipboard?.writeText){status.textContent='当前浏览器无法自动复制，请手动复制剧名：'+d.sourceTitle;return;}navigator.clipboard.writeText(d.sourceTitle).then(()=>{status.textContent='已复制“'+d.sourceTitle+'”。请在原站搜索框中粘贴并搜索。';}).catch(()=>{status.textContent='复制未成功，请手动复制剧名：'+d.sourceTitle;});});
+document.addEventListener('click',e=>{const link=e.target.closest('[data-copy]');if(!link)return;const d=data.find(x=>x.id===link.dataset.copy),status=$('#copy-status');if(!navigator.clipboard?.writeText){status.textContent='当前浏览器无法自动复制，请手动复制剧名：'+d.sourceTitle;return;}navigator.clipboard.writeText(d.sourceTitle).then(()=>{status.textContent='已复制“'+d.sourceTitle+'”。请在原站搜索框中粘贴并搜索。';}).catch(()=>{status.textContent='复制未成功，请手动复制剧名：'+d.sourceTitle;});});
 try{const size=localStorage.getItem('drama-page-size');$('#page-size').value=['12','24','48','96'].includes(size)?size:'24';}catch{$('#page-size').value='24';}
 $('#page-size').onchange=()=>{page=1;try{localStorage.setItem('drama-page-size',$('#page-size').value);}catch{}render();};
 try{$('#hide-watched').checked=localStorage.getItem('drama-hide-watched')==='true';}catch{}
